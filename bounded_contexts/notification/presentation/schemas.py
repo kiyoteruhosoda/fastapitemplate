@@ -94,10 +94,13 @@ class PushEndpointRequest(BaseModel):
 
 
 class DeviceRegisterRequest(BaseModel):
-    """FCM registration token the app sends on every launch and sign-in (ADR-0081 §5)."""
+    """FCM address the app sends on every launch and sign-in: a registration token or an FID (ADR-0081 §5, ADR-0111)."""
 
+    #: The address itself. A Firebase Installation ID when ``kind`` is ``fid``.
     token: str = Field(min_length=1, max_length=4096)
     platform: str = Field(default="android", max_length=16)
+    #: Address kind. Older apps that do not send it mean ``token``.
+    kind: Literal["token", "fid"] = "token"
 
 
 class DeviceUnregisterRequest(BaseModel):

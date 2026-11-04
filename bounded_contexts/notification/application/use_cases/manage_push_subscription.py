@@ -18,6 +18,8 @@ ENDPOINT_MAX_LENGTH = 1000
 DEVICE_TOKEN_MAX_LENGTH = 4096
 #: Accepted device platforms.
 DEVICE_PLATFORMS = frozenset({"android"})
+#: Address kinds (ADR-0111). Older apps that send no ``kind`` mean ``token``.
+DEVICE_ADDRESS_KINDS = frozenset({"token", "fid"})
 #: Keys are base64url: p256dh is 87 characters, auth 22. Cut off with some margin.
 KEY_MAX_LENGTH = 255
 
@@ -58,7 +60,7 @@ class RegisterDevice:
         self._devices = devices
         self._sender = sender
 
-    def execute(self, user_id: int, token: str, platform: str) -> None:
+    def execute(self, user_id: int, token: str, platform: str, kind: str = "token") -> None:
         if not self._sender.enabled:
             raise NotificationValidationError("device_push_not_configured")
         token = token.strip()
@@ -66,7 +68,9 @@ class RegisterDevice:
             raise NotificationValidationError("invalid_device_token")
         if platform not in DEVICE_PLATFORMS:
             raise NotificationValidationError("unknown_platform")
-        self._devices.save(DeviceToken(user_id=user_id, token=token, platform=platform))
+        if kind not in DEVICE_ADDRESS_KINDS:
+            raise NotificationValidationError("unknown_device_address_kind")
+        self._devices.save(DeviceToken(user_id=user_id, token=token, platform=platform, kind=kind))
 
 
 class UnregisterDevice:

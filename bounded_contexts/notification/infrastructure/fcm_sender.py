@@ -172,9 +172,11 @@ class FcmSender(DevicePushSender):
         data = {"notification_id": str(message.notification_id)}
         if message.link_url:
             data["url"] = message.link_url
+        # The address field depends on the kind (ADR-0111): ``fid`` for an FID, ``token`` for a registration token.
+        target = "fid" if device.kind == "fid" else "token"
         return {
             "message": {
-                "token": device.token,
+                target: device.token,
                 "notification": {"title": message.title, "body": message.body},
                 "data": data,
                 "android": {"priority": "high", "notification": {"tag": f"notification-{message.notification_id}"}},
