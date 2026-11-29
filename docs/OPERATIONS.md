@@ -385,6 +385,27 @@ assay の `client_credentials` で名乗る機械（AI のエージェント・�
    起動のログに `machine_entrance_closed_audience_missing` が出ていたら、宛名が入っていない。
    断った記録は監査ログの `machine_token.refused` / `machine_operation.refused`（対象は `machine_client`）で見る。
 
+## アプリの診断を機械で読み出したいとき（ADR-0109）
+
+品質改善モードのアプリから届いた診断（`diagnostic_reports`）を、Claude などの機械に読ませる。前提は上の
+「機械に API を叩かせたいとき」の 1〜3 が済んでいること。
+
+1. 許可簿 `MACHINE_CLIENTS` のその機械の行の `operations` に `diagnostics:view` を足して再起動する。
+2. 振る舞う利用者（`acts_as`）に `diagnostics:view` を持つロールを付ける。雛形のロールで持つのはテナント管理者（`owner`）
+   だけなので、テナント管理者がロール管理（`/admin/roles`）で `diagnostics:view` だけのロールを作って付けるのがよい。
+3. 換えたトークンで読む。一覧は**古い順**（受け取った時刻の順）で、ログの行は入らない。1 件のログは詳細で読む:
+   ```bash
+   # 届いた順に 100 件まで。total が entries の数より多ければ offset を足して続きを読む
+   curl -s -H "Authorization: Bearer $APP_TOKEN" "https://<ホスト>/api/machine/diagnostics?limit=100"
+   # 前回読んだ最後の received_at から先だけ（その時刻ちょうどの 1 件はもう一度返るので id で飛ばす）
+   curl -s -H "Authorization: Bearer $APP_TOKEN" \
+     "https://<ホスト>/api/machine/diagnostics?since=2026-11-29T01:24:00.123456Z&limit=100"
+   # 1 件まるごと（アプリの版・端末・ログの全行）
+   curl -s -H "Authorization: Bearer $APP_TOKEN" "https://<ホスト>/api/machine/diagnostics/<id>"
+   ```
+   `403` なら 1 か 2 が足りない（監査ログの `machine_operation.refused` の理由が `not_in_allowlist` なら 1、
+   `role_lacks_permission` なら 2）。機械は読むだけで、消すことはできない（消すのは画面の S25）。
+
 ## アプリに最新版を知らせたいとき（ADR-0081 §4）
 
 スマホアプリは開いたとき・前面に戻ったときに `GET /api/app-release/latest` を叩き、自分の
@@ -839,7 +860,7 @@ DB への書き込みを完全に止めるなら `LOG_TO_DATABASE` を off に�
 ### 古いログを自動で消したいとき
 
 保持日数を設定すると、その日数より古い行が定期的に（6 時間ごと・起動直後にも 1 回）
-削除される。**既定は `0` で、どちらのテーブルも消えない。**
+削除される。**ログの 2 つは既定が `0` で消えない。** アプリから届いた診断だけは既定で 30 日を過ぎると消える。
 
 1. `/admin/config` の「ログ」カテゴリを開く。
 2. 残したい日数を入れて保存する（再起動は不要。次の周回から効く）。
@@ -848,6 +869,7 @@ DB への書き込みを完全に止めるなら `LOG_TO_DATABASE` を off に�
 |---|---|---|
 | `LOG_RETENTION_DAYS` | `log`（アプリログ） | `0`（削除しない） |
 | `AUDIT_LOG_RETENTION_DAYS` | `audit_log`（監査ログ） | `0`（削除しない） |
+| `DIAGNOSTICS_RETENTION_DAYS` | `diagnostic_reports`（アプリから届いた診断。ADR-0109） | `30` |
 
 `0` に戻せば削除は止まる。**消した行は復元できない。** 監査ログに日数を入れる前に、
 保持要件（法令・社内規程）を確認すること。

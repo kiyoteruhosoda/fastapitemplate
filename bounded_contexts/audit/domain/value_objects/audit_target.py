@@ -29,6 +29,7 @@ class AuditTargetType(StrEnum):
     NOTIFICATION = "notification"
     TENANT = "tenant"
     MACHINE_CLIENT = "machine_client"
+    DIAGNOSTIC_REPORT = "diagnostic_report"
 
 
 @dataclass(frozen=True)

@@ -93,5 +93,14 @@ def test_system_admin_touches_neither_people_nor_content() -> None:
     }
 
 
+def test_diagnostics_stay_inside_the_tenant() -> None:
+    """Diagnostic reports hold a tenant's people's logs: the tenant admin reads and deletes them, the
+    operators outside the tenants do not (ADR-0109)."""
+    assert {"diagnostics:view", "diagnostics:write"} <= set(master_data.ROLE_PERMISSIONS["owner"])
+    assert not {"diagnostics:view", "diagnostics:write"} & set(master_data.SYSTEM_PERMISSIONS)
+    for role in master_data.SYSTEM_ROLES:
+        assert not {"diagnostics:view", "diagnostics:write"} & set(master_data.ROLE_PERMISSIONS[role])
+
+
 def test_auditor_only_reads() -> None:
     assert all(code.endswith(":view") for code in master_data.ROLE_PERMISSIONS["auditor"])

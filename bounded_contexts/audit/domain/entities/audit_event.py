@@ -89,6 +89,9 @@ class AuditEventType(StrEnum):
     MACHINE_TOKEN_REFUSED = "machine_token.refused"
     MACHINE_OPERATION_REFUSED = "machine_operation.refused"
     MACHINE_OPERATION_PERFORMED = "machine_operation.performed"
+    # --- Diagnostic reports from the apps (ADR-0109). Only deletions by people are recorded (receiving
+    # one is not an operation on anyone's data, and the retention cleanup is the system's) ---
+    DIAGNOSTIC_REPORT_DELETED = "diagnostic_report.deleted"
 
 
 class AuditResult(StrEnum):

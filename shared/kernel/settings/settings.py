@@ -441,6 +441,11 @@ class ApplicationSettings:
         """Days to keep ``audit_log``. ``0`` never deletes (ADR-0075 §3)."""
         return self.get_int("AUDIT_LOG_RETENTION_DAYS", 0)
 
+    @property
+    def diagnostics_retention_days(self) -> int:
+        """Days to keep ``diagnostic_reports``. ``0`` never deletes (ADR-0109)."""
+        return self.get_int("DIAGNOSTICS_RETENTION_DAYS", 30)
+
     # ------------------------------------------------------------------
     # Notifications (ADR-0081 §3)
     # ------------------------------------------------------------------

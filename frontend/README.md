@@ -83,6 +83,8 @@ flowchart TD
         Groups["/admin/groups<br/>グループ管理"]
         Notices["/admin/notifications<br/>お知らせの配信"]
         ContentSettings["/admin/content-settings<br/>コンテンツ設定"]
+        Diagnostics["/admin/diagnostics<br/>アプリの診断"]
+        DiagnosticReport["/admin/diagnostics/:id<br/>診断 1 件"]
         Config["/admin/config<br/>システム設定"]
         Logs["/admin/logs<br/>システムログ"]
         Audit["/admin/audit-logs<br/>監査ログ"]
@@ -115,6 +117,8 @@ flowchart TD
     Notices -.->|"宛先に選ぶ"| Groups
     Dashboard --> ContentSettings
     ContentSettings -.->|"並び順"| Items
+    Dashboard --> Diagnostics
+    Diagnostics <-->|"「開く」／「一覧へ戻る」・消したら一覧へ"| DiagnosticReport
     Dashboard --> Config
     Dashboard --> Logs
     Dashboard --> Audit
@@ -128,7 +132,7 @@ flowchart TD
 ```
 
 - サイドバーの項目は**ロール名ではなく scope** で出し入れする（`components/Sidebar.tsx`）。
-  メニューは階層化されており、ユーザー・ロール・権限・グループ・お知らせの配信・コンテンツ設定は「管理」、システム設定・
+  メニューは階層化されており、ユーザー・ロール・権限・グループ・お知らせの配信・コンテンツ設定・アプリの診断は「管理」、システム設定・
   システムログ・監査ログ・システムステータスは「システム管理」のグループに入る
   （表示できる項目が 1 つも無いグループは見出しごと出ない）。
 - 未認証で認証必須ルートを開くと `/login?redirect_to=<開こうとしていた経路とクエリ>` に
@@ -170,6 +174,8 @@ flowchart TD
 | S17 | グループ管理           | `/admin/groups`                                  | 必要 | `group:manage`                                                                     | ✅         |
 | S18 | お知らせの配信         | `/admin/notifications`                           | 必要 | `notification:send`                                                                | ✅         |
 | S23 | コンテンツ設定         | `/admin/content-settings`                        | 必要 | `content-settings:view`（保存は `content-settings:write`）                         | ✅         |
+| S24 | アプリの診断           | `/admin/diagnostics`                             | 必要 | `diagnostics:view`                                                                 | ✅         |
+| S25 | 診断 1 件              | `/admin/diagnostics/:id`                         | 必要 | `diagnostics:view`（削除は `diagnostics:write`）                                   | —          |
 | S11 | システム設定           | `/admin/config`                                  | 必要 | `system-settings:view`（保存は `system-settings:write`、再起動は `system:manage`） | ✅         |
 | S12 | システムログ           | `/admin/logs`                                    | 必要 | `log:view`                                                                         | ✅         |
 | S13 | 監査ログ               | `/admin/audit-logs`                              | 必要 | `audit:view`                                                                       | ✅         |
@@ -178,10 +184,10 @@ flowchart TD
 | S20 | 運用者とサポート担当   | `/system/administrators`                         | 必要 | `system:manage`                                                                    | ✅         |
 | S21 | メンテナンス中・停止中 | （URL は変わらない。どの画面にも重なる）         | 不要 | —                                                                                  | —          |
 
-サイドバーの階層: S4・S5 は最上位、S8〜S10・S17・S18・S23 は「管理」、S11〜S14・S19・S20 は「システム管理」の
+サイドバーの階層: S4・S5 は最上位、S8〜S10・S17・S18・S23・S24 は「管理」、S11〜S14・S19・S20 は「システム管理」の
 グループに入る。
 
-**テナントの内側と外側**（ADR-0079 §1）: S5・S8〜S10・S17・S18・S23 と S13 の大半はテナントの中の画面で、
+**テナントの内側と外側**（ADR-0079 §1）: S5・S8〜S10・S17・S18・S23〜S25 と S13 の大半はテナントの中の画面で、
 テナント管理者（`owner`）が使う。S11・S12・S14・S19・S20 はアプリ全体の画面で、テナントに属さない人だけが使う。
 運用者（`system-admin`）は全部、サポート担当（`system-support`）は S14 と S19 を見るだけ（ADR-0084）。
 どちらにも中身（S5）も人（S8・S17）も見えず、S13 では全体の操作の記録だけが見える。S6・S7 はサイドバーに出さない（scope ではなく本人かどうかで決まる
@@ -480,6 +486,28 @@ scope の一覧と各ロールへの割り当ての正本は `shared/domain/auth
 - **使用 API**: `GET|PUT /api/admin/content-settings`
 - **備考**: 項目の定義は `bounded_contexts/content_settings/domain/definitions.py`。項目を足したら、
   表示の文言を `i18n` の `contentSettings.field.<キー>`（選択肢は `contentSettings.choice.<キー>.<値>`）に足す。
+
+### S24 アプリの診断（`/admin/diagnostics`）
+
+- **目的**: 品質改善モードをオンにした人のアプリから届いた診断（直近のログ・アプリの版・端末）を一覧する（ADR-0109）。
+  届くのは自分のテナントの人のものだけ。
+- **表示内容**: 受け取った日時（閲覧者の時間帯で、後ろに `UTC+9` の形で時間帯を付ける）・アプリ（名前と版・ビルド番号）・
+  きっかけ（本人が送った／強制終了／エラー）・送った人・コメントの頭（60 字）。新しい順に 1 ページ 50 件。
+- **操作**: 行の「開く」で S25 へ。「前へ」「次へ」でページを送る。
+- **使用 API**: `GET /api/admin/diagnostics`
+- **備考**: `DIAGNOSTICS_RETENTION_DAYS`（既定 30 日、S11 の「ログ」）を過ぎた診断は自動で消える。
+  同じ診断をアプリが送り直しても 1 件のまま。
+
+### S25 診断 1 件（`/admin/diagnostics/:id`）
+
+- **目的**: 1 件の診断を全部見る（ADR-0109）。
+- **表示内容**: 概要（受け取った日時・起きた日時・きっかけ・送った人・コメント・記録の ID）、アプリ（名前・版とビルド番号・
+  コミット・ビルドした日時・Flutter / Dart の版・デバッグ版か）、端末（種類・OS・機種・言語・時間帯・インストール ID）、
+  ログの全行（時刻・レベル・メッセージ）。エラーやスタックトレースのある行は「エラーの中身を表示」で開く。
+- **操作**: 「削除」（`diagnostics:write` のある人だけに出る）で消して S24 へ戻る。「一覧へ戻る」で S24 へ。
+- **使用 API**: `GET|DELETE /api/admin/diagnostics/{id}`
+- **備考**: 消すと監査ログに `diagnostic_report.deleted` が残る。ほかのテナントの診断や消えた診断の ID を開くと
+  「記録が見つかりません」と出る。
 
 ### S11 システム設定（`/admin/config`）
 
@@ -924,6 +952,13 @@ scope の一覧と各ロールへの割り当ての正本は `shared/domain/auth
    - 選べるのは自分が入っているグループだけ。無ければ管理者に「グループ管理」で作ってもらう（`group:manage`）。
 3. 共有された人は、同じ画面の一覧で「開く」から読める。直せるのは書いた人だけ。
 4. 共有をやめるときは「編集」で共有先を「自分だけ」に戻す。
+
+### アプリから届いた不具合の記録を見たいとき（`diagnostics:view`）
+
+1. サイドバーの「管理」→「アプリの診断」を開く。品質改善モードをオンにした人のアプリから届いたものが新しい順に並ぶ。
+2. 見たい行の「開く」を押すと、アプリの版・端末・ログの全行が出る。エラーのある行は「エラーの中身を表示」でスタックトレースを開ける。
+3. 要らなくなった記録は「削除」で消す（`diagnostics:write` が要る）。消さなくても `DIAGNOSTICS_RETENTION_DAYS` の日数
+   （既定 30 日）で自動で消える。
 
 ### スマートフォンで画面を切り替えたいとき
 

@@ -188,6 +188,13 @@ SYSTEM_SETTING_DEFINITIONS: list[dict[str, object]] = [
         "label": "Keep audit logs for (days, 0 = forever)",
         "value_type": "integer",
     },
+    {
+        # Re-read on every purge, so no restart_scopes (ADR-0109).
+        "key": "DIAGNOSTICS_RETENTION_DAYS",
+        "category": "logging",
+        "label": "Keep diagnostic reports from the apps for (days, 0 = forever)",
+        "value_type": "integer",
+    },
     # --- Notifications (ADR-0081 §3) ---
     # Read on every send, so no restart_scopes.
     {

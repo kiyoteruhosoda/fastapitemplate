@@ -43,3 +43,4 @@
 | [ADR-0106](ADR-0106-update-notice-is-a-top-bar.md) | 新しい版の知らせの場所 | どの画面でもいちばん上の帯に出し、下へ送っても残す。ヘッダーは帯の真下に貼り付く（`--update-bar-height`） |
 | [ADR-0107](ADR-0107-back-returns-to-the-same-place.md) | 戻ったときの位置 | 「戻る」「進む」では見ていた位置へ、データが描けて高さが足りるのを待って戻す。外枠で全画面に効かせる。リンクで別の画面を開いたら先頭から |
 | [ADR-0108](ADR-0108-npm-audit-blocks-only-what-reaches-users.md) | npm の弱点の検査 | `npm audit --omit=dev`（画面に届く部品）だけ high 以上で止め、道具は知らせるだけ。道具経由で届く workbox は `dependencies` に書く（deploy-repo ADR-0003） |
+| [ADR-0109](ADR-0109-app-diagnostic-reports.md) | アプリの診断 | 品質改善モードの診断を `POST /api/app/diagnostics` で受け、テナントの表に 1 件 1 行。見るは `diagnostics:view`・消すは `diagnostics:write`、機械は `/api/machine/diagnostics` で古い順に読む。1 MiB は本文を読む前に 413、長い文字列は切る、既定 30 日で消す |
