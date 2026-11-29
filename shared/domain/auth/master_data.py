@@ -86,6 +86,10 @@ PERMISSION_CODES: Sequence[str] = (
     # Sending announcements from the admin screen. Can also read the group and user lists to pick recipients
     # (ADR-0081 §3).
     "notification:send",
+    # Diagnostic reports sent by the apps in the quality improvement mode (ADR-0109). Viewing (the admin
+    # screen and machines reading them for analysis) and deleting are separate.
+    "diagnostics:view",
+    "diagnostics:write",
 )
 
 # --- Outside the tenants (ADR-0079 §1) ---------------------------------------------

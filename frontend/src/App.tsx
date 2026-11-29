@@ -8,6 +8,8 @@ import { AppReturnPage } from './pages/AppReturnPage'
 import { AuditLogsPage } from './pages/AuditLogsPage'
 import { ConfigPage } from './pages/ConfigPage'
 import { ContentSettingsPage } from './pages/ContentSettingsPage'
+import { DiagnosticReportPage } from './pages/DiagnosticReportPage'
+import { DiagnosticsPage } from './pages/DiagnosticsPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { GroupsPage } from './pages/GroupsPage'
 import { ItemsPage } from './pages/ItemsPage'
@@ -82,6 +84,8 @@ export default function App() {
         <Route path="/admin/groups" element={<GroupsPage />} />
         <Route path="/admin/notifications" element={<NotificationsAdminPage />} />
         <Route path="/admin/content-settings" element={<ContentSettingsPage />} />
+        <Route path="/admin/diagnostics" element={<DiagnosticsPage />} />
+        <Route path="/admin/diagnostics/:id" element={<DiagnosticReportPage />} />
         <Route path="/admin/config" element={<ConfigPage />} />
         <Route path="/admin/logs" element={<SystemLogsPage />} />
         <Route path="/admin/audit-logs" element={<AuditLogsPage />} />

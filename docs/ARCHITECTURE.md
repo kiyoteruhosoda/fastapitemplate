@@ -43,7 +43,8 @@ Domain がフレームワーク・DB（`fastapi` / `sqlalchemy` / `pydantic` 等
   現在のコンテキストは `example`（見本）・`notes`（資源ごとの可否の見本）・`account_security`（二要素認証・パスキー）・
   `audit`（監査ログ／アプリログの記録と閲覧）・`email_sender`（メール送信）・
   `identity_federation`（SSO）・`notification`（お知らせの配信とベル・画面上部・Web Push。ADR-0081 §3）・
-  `app_release`（スマホアプリの最新版を知らせる。ADR-0081 §4）。
+  `app_release`（スマホアプリの最新版を知らせる。ADR-0081 §4）・`diagnostics`（アプリの品質改善モードの診断を受けて
+  見せる。ADR-0109）。
 - 複数コンテキストから使う横断的な要素だけを `shared/` に置く:
   - `shared/domain/auth/` — 認可マスタデータ（`master_data.py` が唯一の出所）
   - `shared/infrastructure/models/` — 共有 SQLAlchemy モデル（User / Role / Permission /

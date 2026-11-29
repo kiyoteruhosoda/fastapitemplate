@@ -50,6 +50,8 @@ erDiagram
     tenants ||--o{ items : "持つ"
     tenants ||--o{ notes : "持つ"
     tenants ||--o{ content_settings : "変えた値を持つ"
+    tenants ||--o{ diagnostic_reports : "アプリから届いた診断"
+    users ||--o{ diagnostic_reports : "送る（消えたら診断も消える）"
     users ||--o{ notes : "書く"
     user_groups |o--o{ notes : "共有される"
     tenants ||--o{ role_tenants : "自分のロールを持つ"
@@ -324,6 +326,33 @@ erDiagram
         text value "JSON（文字列・真偽・整数）"
         datetime updated_at
     }
+
+    diagnostic_reports {
+        bigint id PK
+        bigint tenant_id FK "索引あり"
+        varchar(36) report_id "アプリが作る UUID・テナントと組で一意"
+        bigint sender_user_id FK "送った人・索引あり・消えたら診断も消える"
+        varchar(16) reason "manual / crash / error"
+        text comment "NULL=無し"
+        datetime occurred_at "アプリで起きた時刻"
+        datetime received_at "受け取った時刻・索引あり"
+        varchar(100) app_name
+        varchar(50) app_version
+        varchar(50) app_build_number
+        varchar(64) app_git_commit
+        varchar(64) app_build_date
+        varchar(100) flutter_version
+        varchar(100) dart_version
+        boolean app_is_debug
+        varchar(32) device_platform
+        varchar(200) device_os_version
+        varchar(200) device_model
+        varchar(35) device_locale
+        varchar(64) device_time_zone
+        varchar(100) installation_id
+        int log_count "logs の行数"
+        json logs "ログの行の配列（送られたまま）"
+    }
 ```
 
 `system_settings` / `log` / `audit_log` は他テーブルと FK で結ばれない（意図的）。
@@ -339,6 +368,9 @@ erDiagram
 - `items` は `bounded_contexts/example`（新機能追加の見本）のテーブル。
 - `notes` は `bounded_contexts/notes`（資源 1 件ずつの可否の見本。ADR-0078 §6）のテーブル。誰が読めて変えられるかは
   `owner_user_id` と、`shared_group_id` のグループの所属（`user_group_members`）で決まる。
+- `diagnostic_reports` はアプリの品質改善モードで届いた診断（ADR-0109）。ログの行は 1 行ずつ探さないので、送られたままの
+  JSON の配列 1 列に持つ。一覧は `log_count` を読み、`logs` は 1 件を開いたときだけ読む。`DIAGNOSTICS_RETENTION_DAYS`
+  （既定 30 日）を過ぎたものは定期処理が消す。
 - `content_settings` はテナントが**変えた**コンテンツ設定の値だけを持つ（ADR-0085）。項目の定義と既定値は
   コード（`bounded_contexts/content_settings/domain/definitions.py`）が持ち、行が無い項目は既定値で読む。
 
@@ -351,7 +383,7 @@ erDiagram
 
 | 区分 | 意味 | 表 |
 |---|---|---|
-| テナントの表（`TENANT`） | テナントの中身。`tenant_id` を持ち、読み書きは主体のテナントで絞る | `items` / `notes` / `content_settings` / `user_groups` / `notifications` / `audit_log` / `role_tenants` |
+| テナントの表（`TENANT`） | テナントの中身。`tenant_id` を持ち、読み書きは主体のテナントで絞る | `items` / `notes` / `content_settings` / `diagnostic_reports` / `user_groups` / `notifications` / `audit_log` / `role_tenants` |
 | 利用者に付く表（`PERSONAL`） | `user_id` で利用者に従う。テナントは利用者を通して決まる | `users` / `user_tenants` / `user_roles` / `user_group_members` / `user_session_boundaries` / `refresh_sessions` / `password_reset_tokens` / `totp_secrets` / `passkey_credentials` / `webauthn_challenges` / `federated_identities` / `sso_login_tickets` / `notification_deliveries` / `web_push_subscriptions` / `app_device_tokens` |
 | 全体の表（`GLOBAL`） | アプリ全体のもの | `tenants` / `roles` / `permissions` / `role_permissions` / `system_settings` / `log` / `login_attempts` / `federated_session_revocations` / `dpop_proof_jtis` |
 
@@ -443,6 +475,7 @@ Cookie でブラウザに預けるため（ADR-0077 §1）。保管も掃除も�
 | `items` | example コンテキストのサンプルテーブル | `bounded_contexts/example/infrastructure/item_model.py` |
 | `notes` | 共有メモ（資源 1 件ずつの可否の見本。ADR-0078 §6） | `bounded_contexts/notes/infrastructure/note_model.py` |
 | `content_settings` | テナントのコンテンツ設定（変えた値だけ。ADR-0085） | `bounded_contexts/content_settings/infrastructure/content_setting_model.py` |
+| `diagnostic_reports` | アプリの品質改善モードで届いた診断（1 件 1 行。ADR-0109） | `bounded_contexts/diagnostics/infrastructure/diagnostic_report_model.py` |
 
 `log` と `audit_log` の使い分け（ADR-0075 §1）:
 

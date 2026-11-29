@@ -30,6 +30,21 @@ from bounded_contexts.audit.presentation.router import (
     audit_log_router as admin_audit_logs_router,
 )
 from bounded_contexts.content_settings.presentation.router import router as content_settings_router
+from bounded_contexts.diagnostics.domain.limits import MAX_BODY_BYTES as MAX_DIAGNOSTIC_REPORT_BYTES
+from bounded_contexts.diagnostics.presentation.error_handling import register_diagnostics_error_handler
+from bounded_contexts.diagnostics.presentation.retention_worker import start_diagnostics_retention_worker
+from bounded_contexts.diagnostics.presentation.router import (
+    DIAGNOSTICS_RECEIVE_PATH,
+)
+from bounded_contexts.diagnostics.presentation.router import (
+    admin_router as admin_diagnostics_router,
+)
+from bounded_contexts.diagnostics.presentation.router import (
+    app_router as app_diagnostics_router,
+)
+from bounded_contexts.diagnostics.presentation.router import (
+    machine_router as machine_diagnostics_router,
+)
 from bounded_contexts.example.presentation.error_handling import register_item_error_handler
 from bounded_contexts.example.presentation.router import router as items_router
 from bounded_contexts.identity_federation.presentation.error_handling import (
@@ -65,6 +80,7 @@ from presentation.fastapi.middleware.deferred_log_writes import (
     DeferredLogWriteMiddleware,
 )
 from presentation.fastapi.middleware.internal_error import InternalErrorMiddleware
+from presentation.fastapi.middleware.request_body_limit import RequestBodyLimitMiddleware
 from presentation.fastapi.middleware.request_logging import RequestLoggingMiddleware
 from presentation.fastapi.middleware.security_headers import SecurityHeadersMiddleware
 from presentation.fastapi.routers import spa
@@ -103,6 +119,8 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     start_restart_watcher(RestartScope.WEB)
     # Periodically delete logs past their retention (no deletion by default; ADR-0075 §3)
     start_log_retention_worker()
+    # Delete diagnostic reports past DIAGNOSTICS_RETENTION_DAYS (30 days by default; ADR-0109)
+    start_diagnostics_retention_worker()
     # Delete unusable password reset tokens (ADR-0097)
     start_password_token_purge_worker()
     # Re-check hourly and end SSO sessions of people suspended at the IdP
@@ -146,6 +164,9 @@ def _include_routers(app: FastAPI) -> None:
         system_tenants_router,
         system_administrators_router,
         content_settings_router,
+        app_diagnostics_router,
+        admin_diagnostics_router,
+        machine_diagnostics_router,
         items_router,
         notes_router,
     ):
@@ -188,6 +209,9 @@ def create_app() -> FastAPI:
     # exception skips all middleware, and both the access log's 500 line and the batched log
     # rows from that request are lost.
     app.add_middleware(InternalErrorMiddleware)
+    # Bodies the app may send up to a fixed size are refused with 413 before being read
+    # (diagnostic reports: 1 MiB; ADR-0109)
+    app.add_middleware(RequestBodyLimitMiddleware, limits={DIAGNOSTICS_RECEIVE_PATH: MAX_DIAGNOSTIC_REPORT_BYTES})
     app.add_middleware(AuditRecordingMiddleware)
     app.add_middleware(RequestLoggingMiddleware)
     app.add_middleware(DeferredLogWriteMiddleware)
@@ -216,6 +240,7 @@ def create_app() -> FastAPI:
     register_identity_federation_error_handler(app)
     register_notification_error_handler(app)
     register_note_error_handler(app)
+    register_diagnostics_error_handler(app)
     register_item_error_handler(app)
 
     _include_routers(app)

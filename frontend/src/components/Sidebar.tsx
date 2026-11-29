@@ -37,6 +37,7 @@ const GROUPS: Group[] = [
         labelKey: 'nav.contentSettings',
         scopes: ['content-settings:view'],
       },
+      { to: '/admin/diagnostics', labelKey: 'nav.diagnostics', scopes: ['diagnostics:view'] },
     ],
   },
   {

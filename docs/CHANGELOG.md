@@ -1,3 +1,11 @@
+## 2026-11-29（アプリの品質改善モードの受け口を作った。ADR-0109・task #1141）
+
+- アプリ（flutterbase 派生）が品質改善モードで送る診断（直近のログ・版・端末）を `POST /api/app/diagnostics` で受けて、テナントの表 `diagnostic_reports` に置く（移行 `0025`）。送り直しは 204 で 1 件のまま。本文 1 MiB 超は本文を読む前に 413、ログ 2000 行超は 422、長い文字列は切る。
+- 管理画面「アプリの診断」（`/admin/diagnostics`・`/admin/diagnostics/:id`）。見るは `diagnostics:view`、消すは `diagnostics:write`（監査ログに `diagnostic_report.deleted`）。テナント管理者（`owner`）が両方を持つ。
+- 機械（Claude）は `GET /api/machine/diagnostics?since=` と `GET /api/machine/diagnostics/{id}` で読む（許可簿の `operations` に `diagnostics:view`）。
+- `DIAGNOSTICS_RETENTION_DAYS`（既定 30 日）を過ぎた診断は 6 時間ごとの定期処理が消す。
+- 派生アプリには取り込んでいない。取り込むと権限 2 つ・表 1 つ・画面 2 つ・設定 1 つが増える（アプリが送り始めるまで表は空）。
+
 ## 2026-11-17（いちばん上で見ていた一覧へ「戻る」と、前の画面の位置のまま出るのを直した。ADR-0107・task #1063）
 
 - 一覧をいちばん上で見たまま別の画面へ移り、下へ送ってから「戻る」と、一覧が前の画面で送った位置のまま出ていた。位置の控えが無いこと（＝動かさなかった）と 0 を「戻さない」と扱っていたため。どちらも先頭へ戻すようにした。

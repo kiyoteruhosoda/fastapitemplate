@@ -74,6 +74,10 @@ DEFAULT_APPLICATION_SETTINGS: dict[str, object] = {
     "LOG_RETENTION_DAYS": 0,
     # Audit logs are kept separately from application logs (small, long-lived, no rows to thin out).
     "AUDIT_LOG_RETENTION_DAYS": 0,
+    # Days to keep the diagnostic reports the apps send in the quality improvement mode (ADR-0109).
+    # Unlike the logs they default to 30: they hold people's recent logs and are only useful while
+    # the build they came from is current. 0 means "never delete".
+    "DIAGNOSTICS_RETENTION_DAYS": 30,
     # --- Notifications (ADR-0081 §3) ---
     # Location of the file holding the VAPID private key (PEM) for Web Push (device notifications).
     # When empty, device notifications cannot be sent (the bell and on-screen notices still
