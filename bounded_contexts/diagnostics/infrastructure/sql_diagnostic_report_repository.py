@@ -7,12 +7,13 @@ catching the unique violation would roll back the request's transaction too.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.dialects import mysql, sqlite
-from sqlalchemy.engine import CursorResult, Row
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.dml import Insert
 
@@ -165,7 +166,7 @@ def _log_line(raw: dict[str, str | None]) -> LogLine:
     )
 
 
-def _to_summary(row: Row[Any]) -> DiagnosticReportSummary:
+def _to_summary(row: Sequence[Any]) -> DiagnosticReportSummary:
     """One row of ``_SUMMARY_COLUMNS`` (same order)."""
     (
         report_key,
