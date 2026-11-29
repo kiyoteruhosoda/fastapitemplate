@@ -12,7 +12,7 @@ from typing import Any, cast
 
 from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.dialects import mysql, sqlite
-from sqlalchemy.engine import CursorResult
+from sqlalchemy.engine import CursorResult, Row
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.dml import Insert
 
@@ -109,7 +109,7 @@ class SqlDiagnosticReportRepository(IDiagnosticReportRepository):
             .offset(page.offset)
         ).all()
         total = self._session.scalar(select(func.count()).select_from(_Model).where(*where))
-        return Page(entries=[DiagnosticReportSummary(*row) for row in rows], total=total or 0)
+        return Page(entries=[_to_summary(row) for row in rows], total=total or 0)
 
     def _insert_unless_present(self) -> Insert:
         if self._session.get_bind().dialect.name == "sqlite":
@@ -162,6 +162,40 @@ def _log_line(raw: dict[str, str | None]) -> LogLine:
         message=raw.get("message") or "",
         error=raw.get("error"),
         stack_trace=raw.get("stack_trace"),
+    )
+
+
+def _to_summary(row: Row[Any]) -> DiagnosticReportSummary:
+    """One row of ``_SUMMARY_COLUMNS`` (same order)."""
+    (
+        report_key,
+        report_id,
+        reason,
+        occurred_at,
+        received_at,
+        sender_user_id,
+        sender_name,
+        app_name,
+        app_version,
+        app_build_number,
+        device_platform,
+        comment,
+        log_count,
+    ) = row
+    return DiagnosticReportSummary(
+        id=report_key,
+        report_id=report_id,
+        reason=reason,
+        occurred_at=occurred_at,
+        received_at=received_at,
+        sender_user_id=sender_user_id,
+        sender_name=sender_name,
+        app_name=app_name,
+        app_version=app_version,
+        app_build_number=app_build_number,
+        device_platform=device_platform,
+        comment=comment,
+        log_count=log_count,
     )
 
 
