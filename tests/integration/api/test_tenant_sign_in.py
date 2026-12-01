@@ -187,8 +187,12 @@ def test_a_round_trip_stays_with_the_tenant_it_started_in(
 
 def test_a_failed_round_trip_returns_to_the_tenants_entrance(sso_client: tuple[TestClient, _StubGateway]) -> None:
     client, _ = sso_client
-    client.get("/api/auth/sso/login", params={"tenant": "acme"}, follow_redirects=False)
-    failed = client.get("/api/auth/sso/callback", params={"error": "access_denied"}, follow_redirects=False)
+    started = client.get("/api/auth/sso/login", params={"tenant": "acme"}, follow_redirects=False)
+    # The IdP echoes ``state`` on errors too (RFC 6749 §4.1.2.1); it picks the round trip's cookie (ADR-0110)
+    state = started.headers["location"].split("state=")[1].split("&")[0]
+    failed = client.get(
+        "/api/auth/sso/callback", params={"error": "access_denied", "state": state}, follow_redirects=False
+    )
     assert failed.headers["location"].startswith("/t/acme/login?sso_error=")
 
 
