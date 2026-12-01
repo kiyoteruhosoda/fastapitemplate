@@ -342,17 +342,28 @@ class _CallbackTools:
 def complete_callback(
     query: Annotated[SsoCallbackQuery, Depends()],
     tools: Annotated[_CallbackTools, Depends()],
-    tx: Annotated[str | None, Cookie(alias=transaction_cookie.COOKIE_NAME)] = None,
+    request: Request,
 ) -> RedirectResponse:
     """Receive the return from the IdP. Serves both the login and the link return (ADR-0077 §5).
 
-    The round-trip state cookie is dropped on success or failure (used up in one round trip).
+    The cookie of **this** round trip (picked by the returned ``state``) is dropped on success or
+    failure (used up in one round trip). Other round trips' cookies stay (ADR-0110).
+    """
+    response = _finish_round_trip(query, tools, transaction_cookie.read(request.cookies, query.state))
+    if query.state:
+        transaction_cookie.clear(response, query.state, path=router.prefix)
+    return response
+
+
+def _finish_round_trip(
+    query: SsoCallbackQuery, tools: _CallbackTools, transaction: LoginTransaction | None
+) -> RedirectResponse:
+    """Tell the round trip apart and finish it.
 
     ⚠ **If the cookie can't be restored, treat it as a login return.** Whether it was a link
     is written only in that round-trip state (the result is a return to the login screen
     with ``sso_state_invalid``; retrying lets the link go through).
     """
-    transaction = transaction_cookie.read(tx)
     if transaction is not None and transaction.purpose is TransactionPurpose.LINK:
         return _complete_link(query, tools, transaction)
     if transaction is not None and transaction.purpose is TransactionPurpose.RENEW:
@@ -660,10 +671,8 @@ def _login_screen_of(tenant: Tenant | None) -> str:
 
 
 def _redirect(url: str) -> RedirectResponse:
-    """Send back to the SPA. Drop the round-trip cookie here (the round trip is over)."""
-    response = RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
-    transaction_cookie.clear(response, path=router.prefix)
-    return response
+    """Send back to the SPA (``complete_callback`` drops the round trip's cookie)."""
+    return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 def _to_login_screen(code: str, screen: str = LOGIN_SCREEN) -> RedirectResponse:

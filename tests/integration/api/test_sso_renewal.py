@@ -257,6 +257,23 @@ def test_renewing_is_declined_when_someone_else_comes_back(sso_client: TestClien
     assert declined.headers["location"] == f"{_RENEWED}?result=declined"
 
 
+def test_a_renewal_and_a_silent_sign_in_crossing_both_complete(sso_client: TestClient) -> None:
+    """The sign-in screen's ``prompt=none`` attempt and the frame's renewal leave together and come back in
+    either order (ADR-0110; seen in nolumiawiki production on 2026-12-01)."""
+    sign_in = sso_client.get("/api/auth/sso/login?prompt=none", follow_redirects=False)
+    renewal = sso_client.get("/api/auth/sso/renew", follow_redirects=False)
+
+    renewed = sso_client.get(
+        f"/api/auth/sso/callback?code=c&state={_state_of(renewal.headers['location'])}", follow_redirects=False
+    )
+    signed_in = sso_client.get(
+        f"/api/auth/sso/callback?code=c&state={_state_of(sign_in.headers['location'])}", follow_redirects=False
+    )
+
+    assert renewed.headers["location"] == f"{_RENEWED}?result=renewed"
+    assert "/login/sso?ticket=" in signed_in.headers["location"]
+
+
 def test_a_broken_return_fails(sso_client: TestClient) -> None:
     failed = _renew(sso_client, "error=server_error")
     assert failed.headers["location"] == f"{_RENEWED}?result=failed"

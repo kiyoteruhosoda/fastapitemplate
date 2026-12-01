@@ -13,10 +13,16 @@ there is nothing to match against.
 - ``HttpOnly``. It holds the ``code_verifier``, so JavaScript must not read it.
 - ``SameSite=Lax`` because the return from the IdP is **a cross-site GET navigation**
   (with ``Strict`` it isn't sent on return and legitimate logins always fail).
+- **One cookie per round trip**, named after its ``state`` (ADR-0110). The sign-in screen's silent
+  attempt and the hidden frame's renewal can be in flight together; with one shared cookie the later
+  departure overwrote the earlier state and the first return deleted it, so the other came back
+  ``sso_state_invalid``.
 """
 
 from __future__ import annotations
 
+import hashlib
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
@@ -32,8 +38,20 @@ from bounded_contexts.identity_federation.domain.value_objects.transaction_purpo
 from shared.kernel.settings.settings import settings
 from shared.kernel.timestamps import utcnow
 
-COOKIE_NAME = "sso_tx"
+#: Prefix of the cookie name. The name carries the round trip (``cookie_name``, ADR-0110).
+COOKIE_PREFIX = "sso_tx"
 _ALGORITHM = "HS256"
+#: Hex digits of the ``state`` digest in the name (64 bits; enough to keep live round trips apart)
+_NAME_DIGITS = 16
+
+
+def cookie_name(state: str) -> str:
+    """Name of the cookie of the round trip ``state``.
+
+    A digest rather than ``state`` itself: the returned ``state`` is untrusted input and a cookie
+    name only allows token characters.
+    """
+    return f"{COOKIE_PREFIX}_{hashlib.sha256(state.encode()).hexdigest()[:_NAME_DIGITS]}"
 
 
 def issue(response: Response, transaction: LoginTransaction, *, path: str) -> None:
@@ -54,7 +72,7 @@ def issue(response: Response, transaction: LoginTransaction, *, path: str) -> No
         "exp": utcnow() + timedelta(seconds=ttl),
     }
     response.set_cookie(
-        COOKIE_NAME,
+        cookie_name(transaction.state),
         jwt.encode(payload, settings.jwt_secret_key, algorithm=_ALGORITHM),
         max_age=ttl,
         httponly=True,
@@ -64,13 +82,15 @@ def issue(response: Response, transaction: LoginTransaction, *, path: str) -> No
     )
 
 
-def read(raw: str | None) -> LoginTransaction | None:
-    """Restore the round-trip state from the cookie. **Anything unrestorable silently becomes `None`.**
+def read(cookies: Mapping[str, str], state: str | None) -> LoginTransaction | None:
+    """Restore the state of the round trip ``state`` from its cookie. **Anything unrestorable silently
+    becomes `None`.**
 
     Bad signature, expired, or simply missing all amount, from the caller's view, to one result:
     "this return cannot be accepted" (distinguishing them gives the user no more useful
     information, only clues to an attacker).
     """
+    raw = cookies.get(cookie_name(state)) if state else None
     if not raw:
         return None
     try:
@@ -132,9 +152,12 @@ def _purpose_of(raw: object) -> TransactionPurpose | None:
     return None
 
 
-def clear(response: Response, *, path: str) -> None:
-    """The round trip is over, so drop it (on success or failure)."""
-    response.delete_cookie(COOKIE_NAME, path=path)
+def clear(response: Response, state: str, *, path: str) -> None:
+    """The round trip ``state`` is over, so drop its cookie (on success or failure).
+
+    Other round trips' cookies are left alone: they may still be on their way back.
+    """
+    response.delete_cookie(cookie_name(state), path=path)
 
 
-__all__ = ["COOKIE_NAME", "clear", "issue", "read"]
+__all__ = ["COOKIE_PREFIX", "clear", "cookie_name", "issue", "read"]
