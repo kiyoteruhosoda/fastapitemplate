@@ -9,18 +9,19 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { I18nProvider } from '../i18n'
-import { AuthProvider } from '../store/AuthContext'
+import { AuthProvider, type Me } from '../store/AuthContext'
 import { LoginPage } from './LoginPage'
 
-const { fetchSsoProvider, startSsoLogin } = vi.hoisted(() => ({
+const { fetchSsoProvider, startSsoLogin, apiGet } = vi.hoisted(() => ({
   fetchSsoProvider: vi.fn(),
   startSsoLogin: vi.fn(),
+  apiGet: vi.fn(),
 }))
 
 vi.mock('../services/sso', () => ({ fetchSsoProvider, startSsoLogin }))
 
 vi.mock('../services/api', () => ({
-  api: { get: vi.fn(), post: vi.fn() },
+  api: { get: apiGet, post: vi.fn() },
   ApiError: class extends Error {},
   errorMessageKey: () => 'error.unknown_error',
   clearTokens: vi.fn(),
@@ -354,6 +355,80 @@ describe('LoginPage', () => {
       renderPage('/login')
 
       expect(await screen.findByLabelText('Password')).toBeInTheDocument()
+      expect(startSsoLogin).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('waits for the sign-in check (ADR-0110)', () => {
+    const PROVIDER = { enabled: true, display_name: 'Nolumia', local_login_enabled: true }
+    const ME: Me = {
+      user_id: 1,
+      email: 'taro@example.com',
+      username: 'taro',
+      scopes: [],
+      roles: [],
+      active_role: null,
+      has_password: false,
+      rp_logout_enabled: false,
+    }
+
+    beforeEach(() => {
+      window.sessionStorage.clear()
+      fetchSsoProvider.mockResolvedValue(PROVIDER)
+    })
+
+    afterEach(() => {
+      apiGet.mockReset()
+    })
+
+    /** `/api/auth/me` answers only when the test says so (the hidden-frame renewal runs behind it). */
+    function holdSignInCheck() {
+      let answer: (me: Me | undefined) => void = () => undefined
+      apiGet.mockReturnValue(
+        new Promise<Me | undefined>((resolve) => {
+          answer = resolve
+        }),
+      )
+      return (me: Me | undefined) => {
+        answer(me)
+      }
+    }
+
+    it('does not leave for the IdP until the check has answered', async () => {
+      const answer = holdSignInCheck()
+      renderPage('/login?redirect_to=%2Fitems')
+
+      await waitFor(() => {
+        expect(apiGet).toHaveBeenCalledWith('/api/auth/me')
+      })
+      expect(fetchSsoProvider).not.toHaveBeenCalled()
+      expect(startSsoLogin).not.toHaveBeenCalled()
+
+      answer(undefined)
+
+      await waitFor(() => {
+        expect(startSsoLogin).toHaveBeenCalledWith('/items', undefined, { silent: true })
+      })
+    })
+
+    it('goes straight to the destination when the check continued the session', async () => {
+      const answer = holdSignInCheck()
+      render(
+        <MemoryRouter initialEntries={['/login?redirect_to=%2Fitems']}>
+          <I18nProvider settings={SETTINGS}>
+            <AuthProvider>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route path="/items" element={<p>items screen</p>} />
+              </Routes>
+            </AuthProvider>
+          </I18nProvider>
+        </MemoryRouter>,
+      )
+
+      answer(ME)
+
+      expect(await screen.findByText('items screen')).toBeInTheDocument()
       expect(startSsoLogin).not.toHaveBeenCalled()
     })
   })

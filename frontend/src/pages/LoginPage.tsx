@@ -19,7 +19,7 @@ type Step = 'credentials' | 'totp'
 
 export function LoginPage() {
   const { t } = useI18n()
-  const { login, loginWithPasskey } = useAuth()
+  const { login, loginWithPasskey, user, loading } = useAuth()
   const navigate = useNavigate()
   // Entry tenant (`/t/<slug>/login`). The shared entry point if absent (ADR-0079 §4)
   const { tenant } = useParams<{ tenant?: string }>()
@@ -46,6 +46,14 @@ export function LoginPage() {
   const [silentAllowed] = useState(() => maySilentSso(params))
 
   useEffect(() => {
+    // ⚠ **Wait for the sign-in check first** (ADR-0110). Its 401 continues the session in a hidden
+    // frame; leaving for the IdP at the same time sent two round trips out together. If it
+    // continued the session, there is nothing left to do here.
+    if (loading) return
+    if (user) {
+      void navigate(destination, { replace: true })
+      return
+    }
     let timer: number | undefined
     let cancelled = false
     const ask = () => {
@@ -71,7 +79,7 @@ export function LoginPage() {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [tenant, destination, silentAllowed])
+  }, [tenant, destination, silentAllowed, loading, user, navigate])
 
   // When the server-side round trip (``/api/auth/sso/callback``) fails, it comes back here
   // with ``?sso_error=<code>``. The page decides the displayed text.

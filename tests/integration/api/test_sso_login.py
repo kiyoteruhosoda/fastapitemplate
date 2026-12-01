@@ -96,15 +96,39 @@ def test_the_button_appears_once_sso_is_configured(sso_client: TestClient) -> No
 
 def test_the_round_trip_state_is_carried_in_a_cookie(sso_client: TestClient) -> None:
     """Nothing is stored in a table. The round-trip state travels in a signed cookie (ADR-0077 §1)."""
-    _start(sso_client)
-    assert transaction_cookie.COOKIE_NAME in sso_client.cookies
+    state = _start(sso_client)
+    assert transaction_cookie.cookie_name(state) in sso_client.cookies
+
+
+def test_round_trips_in_flight_together_both_complete(sso_client: TestClient) -> None:
+    """Two round trips leaving the same browser do not overwrite each other (ADR-0110).
+
+    With one shared cookie the later departure overwrote the earlier one and the first return
+    deleted it, so the other came back ``sso_state_invalid`` and the user had to sign in again.
+    """
+    first = _start(sso_client)
+    second = _start(sso_client)
+
+    for state in (second, first):
+        back = sso_client.get(f"/api/auth/sso/callback?code=the-code&state={state}", follow_redirects=False)
+        assert back.headers["location"].startswith("/login/sso?ticket="), back.headers["location"]
+
+
+def test_a_return_leaves_the_other_round_trips_cookie(sso_client: TestClient) -> None:
+    first = _start(sso_client)
+    second = _start(sso_client)
+
+    sso_client.get(f"/api/auth/sso/callback?error=server_error&state={first}", follow_redirects=False)
+
+    assert transaction_cookie.cookie_name(first) not in sso_client.cookies
+    assert transaction_cookie.cookie_name(second) in sso_client.cookies
 
 
 def test_a_callback_without_the_cookie_is_refused(sso_client: TestClient) -> None:
     """⚠ Login CSRF. Even if the victim is made to follow an authorization request started by the
     attacker, their browser has no matching cookie, so it cannot complete."""
     state = _start(sso_client)
-    sso_client.cookies.delete(transaction_cookie.COOKIE_NAME)
+    sso_client.cookies.delete(transaction_cookie.cookie_name(state))
     response = sso_client.get(
         f"/api/auth/sso/callback?code=c&state={state}",
         follow_redirects=False,
@@ -166,7 +190,7 @@ def test_a_declined_silent_attempt_returns_to_the_login_screen_without_an_error(
     # The return goes to the entrance of the tenant that started the round trip (ADR-0079 §4)
     assert location.endswith("/login?sso_silent=declined&redirect_to=%2Fitems")
     assert "sso_error" not in location
-    assert transaction_cookie.COOKIE_NAME not in sso_client.cookies
+    assert transaction_cookie.cookie_name(state) not in sso_client.cookies
 
 
 def test_a_declined_ordinary_attempt_is_still_an_error(sso_client: TestClient) -> None:

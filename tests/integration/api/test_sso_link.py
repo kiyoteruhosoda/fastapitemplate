@@ -93,8 +93,8 @@ def test_starting_a_link_requires_being_signed_in(sso_app: Any) -> None:
 
 def test_the_round_trip_state_is_carried_in_a_cookie(signed_in: tuple[TestClient, dict[str, str]]) -> None:
     client, headers = signed_in
-    _start_link(client, headers)
-    assert transaction_cookie.COOKIE_NAME in client.cookies
+    state = _start_link(client, headers)
+    assert transaction_cookie.cookie_name(state) in client.cookies
 
 
 def test_a_completed_round_trip_links_the_identity(signed_in: tuple[TestClient, dict[str, str]]) -> None:

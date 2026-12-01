@@ -1,3 +1,9 @@
+## 2026-12-01（SSO の往復が 2 本重なると片方が `sso_state_invalid` で落ちた。往復ごとに Cookie を分けた。ADR-0110）
+
+- ログイン画面の自動の試し（`prompt=none`）と、`/api/auth/me` の 401 から始まる見えない枠の往復は同時に出ることがある。往復の状態を入れる Cookie が `sso_tx` の 1 つだけで、後から出た往復が先の往復の状態を上書きし、先に戻った往復がそれを消していた（nolumiawiki の本番で、ログインが 2 回要った）。
+- Cookie の名前を往復ごとに `sso_tx_<state の SHA-256 の先頭 16 桁>` にし、戻りは返ってきた `state` の Cookie だけを読んで消すようにした。ログイン画面は、サインインの確かめ（とその中の枠の往復）が終わってから入口・自動の試しを出し、セッションが続けばそのまま行き先へ送る。
+- 派生アプリは `presentation/transaction_cookie.py`・`router.py` の `complete_callback`・`_redirect`・`pages/LoginPage.tsx` の最初の `useEffect` を写す（表に控えを置く nolumiawiki・rewardpointsweb は合言葉の Cookie で同じ直し。nolumiawiki は ADR-0135）。
+
 ## 2026-11-29（アプリの品質改善モードの受け口を作った。ADR-0109・task #1141）
 
 - アプリ（flutterbase 派生）が品質改善モードで送る診断（直近のログ・版・端末）を `POST /api/app/diagnostics` で受けて、テナントの表 `diagnostic_reports` に置く（移行 `0025`）。送り直しは 204 で 1 件のまま。本文 1 MiB 超は本文を読む前に 413、ログ 2000 行超は 422、長い文字列は切る。

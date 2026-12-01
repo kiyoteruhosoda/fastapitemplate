@@ -44,3 +44,4 @@
 | [ADR-0107](ADR-0107-back-returns-to-the-same-place.md) | 戻ったときの位置 | 「戻る」「進む」では見ていた位置へ、データが描けて高さが足りるのを待って戻す。外枠で全画面に効かせる。リンクで別の画面を開いたら先頭から |
 | [ADR-0108](ADR-0108-npm-audit-blocks-only-what-reaches-users.md) | npm の弱点の検査 | `npm audit --omit=dev`（画面に届く部品）だけ high 以上で止め、道具は知らせるだけ。道具経由で届く workbox は `dependencies` に書く（deploy-repo ADR-0003） |
 | [ADR-0109](ADR-0109-app-diagnostic-reports.md) | アプリの診断 | 品質改善モードの診断を `POST /api/app/diagnostics` で受け、テナントの表に 1 件 1 行。見るは `diagnostics:view`・消すは `diagnostics:write`、機械は `/api/machine/diagnostics` で古い順に読む。1 MiB は本文を読む前に 413、長い文字列は切る、既定 30 日で消す |
+| [ADR-0110](ADR-0110-one-sso-cookie-per-round-trip.md) | SSO の往復の Cookie | 往復の状態を入れる Cookie を往復ごとに `sso_tx_<state の要約>` に分け、戻りは自分の分だけ読んで消す。ログイン画面はサインインの確かめ（とその中の枠の往復）が終わってから入口・自動の試しを出す |
