@@ -95,6 +95,28 @@ def test_sends_a_signed_message(account_file: Path, key: rsa.RSAPrivateKey) -> N
     assert message["data"] == {"notification_id": "7", "url": "/items"}
 
 
+def test_an_installation_id_goes_in_the_fid_field(account_file: Path) -> None:
+    """Apps registered by FID (firebase_messaging 17+) are sent with ``message.fid`` (ADR-0111)."""
+    google = _Google()
+    device = DeviceToken(user_id=1, token="cZ1_a2B3c4D5e6F7g8H9iJ", kind="fid")
+
+    assert _sender(account_file, google).send(device, _MESSAGE) is PushOutcome.DELIVERED
+
+    message = json.loads(google.requests[-1].content)["message"]
+    assert message["fid"] == "cZ1_a2B3c4D5e6F7g8H9iJ"
+    assert "token" not in message
+
+
+def test_a_registration_token_stays_in_the_token_field(account_file: Path) -> None:
+    google = _Google()
+
+    _sender(account_file, google).send(_DEVICE, _MESSAGE)
+
+    message = json.loads(google.requests[-1].content)["message"]
+    assert message["token"] == "device-token"
+    assert "fid" not in message
+
+
 def test_the_access_token_is_reused(account_file: Path) -> None:
     google = _Google()
     sender = _sender(account_file, google)

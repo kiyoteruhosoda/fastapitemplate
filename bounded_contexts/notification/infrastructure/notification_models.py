@@ -87,6 +87,8 @@ class AppDeviceTokenModel(Base):
     token_sha256: Mapped[str] = mapped_column(sa.String(64), unique=True, nullable=False)
     token: Mapped[str] = mapped_column(sa.Text(), nullable=False)
     platform: Mapped[str] = mapped_column(sa.String(16), nullable=False)
+    #: Address kind (``token`` / ``fid``; ADR-0111). The ``token`` column may hold an FID too.
+    kind: Mapped[str] = mapped_column(sa.String(8), nullable=False, default="token", server_default="token")
     created_at = mapped_column(sa.DateTime(), nullable=False, default=utcnow)
     #: Last time it was re-registered. The app re-registers on every launch, so a stale row
     #: hints at a device that is no longer used.

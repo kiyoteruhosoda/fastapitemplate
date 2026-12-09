@@ -152,8 +152,8 @@ def register_device(
     devices: DeviceTokenRepoDep,
     sender: DevicePushSenderDep,
 ) -> None:
-    """Called by the app on every launch and sign-in (FCM may change the token)."""
-    RegisterDevice(devices, sender).execute(principal.user_id, body.token, body.platform)
+    """Called by the app on every launch and sign-in (FCM may change the address)."""
+    RegisterDevice(devices, sender).execute(principal.user_id, body.token, body.platform, body.kind)
 
 
 @router.post("/device/unregister", status_code=status.HTTP_204_NO_CONTENT)

@@ -384,6 +384,8 @@ class _FakeDeviceSender(DevicePushSender):
     def __init__(self, outcome: PushOutcome = PushOutcome.DELIVERED) -> None:
         self.outcome = outcome
         self.sent: list[tuple[str, PushMessage]] = []
+        #: Address kinds sent to (``token`` / ``fid``), in the same order as ``sent``.
+        self.kinds: list[str] = []
 
     @property
     def enabled(self) -> bool:
@@ -391,6 +393,7 @@ class _FakeDeviceSender(DevicePushSender):
 
     def send(self, device: DeviceToken, message: PushMessage) -> PushOutcome:
         self.sent.append((device.token, message))
+        self.kinds.append(device.kind)
         return self.outcome
 
 
@@ -425,6 +428,37 @@ def test_a_registered_app_receives_the_push(
     [(token, message)] = device_sender.sent
     assert token == _DEVICE
     assert message.link_url == "/items"
+
+
+def test_an_app_registered_by_installation_id_and_an_old_one_both_receive(
+    client: TestClient, admin_headers: dict[str, str], device_sender: _FakeDeviceSender
+) -> None:
+    """During the migration, both new FID apps and old registration-token apps are sent to (ADR-0111)."""
+    fid = "cZ1_a2B3c4D5e6F7g8H9iJ"
+    new_app = client.post(
+        "/api/notifications/device/register",
+        json={"token": fid, "platform": "android", "kind": "fid"},
+        headers=admin_headers,
+    )
+    old_app = client.post("/api/notifications/device/register", json={"token": _DEVICE}, headers=admin_headers)
+    assert (new_app.status_code, old_app.status_code) == (204, 204)
+
+    _send(client, admin_headers, channels=["push"])
+
+    assert sorted(zip((token for token, _ in device_sender.sent), device_sender.kinds, strict=True)) == [
+        (fid, "fid"),
+        (_DEVICE, "token"),
+    ]
+
+
+def test_an_unknown_address_kind_is_refused(
+    client: TestClient, admin_headers: dict[str, str], device_sender: _FakeDeviceSender
+) -> None:
+    response = client.post(
+        "/api/notifications/device/register", json={"token": _DEVICE, "kind": "apns"}, headers=admin_headers
+    )
+    assert response.status_code == 422
+    assert device_sender.sent == []
 
 
 def test_an_unregistered_app_token_is_dropped(

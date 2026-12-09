@@ -30,6 +30,7 @@ class SqlDeviceTokenRepository(IDeviceTokenRepository):
             self._session.add(row)
         row.user_id = device.user_id
         row.platform = device.platform
+        row.kind = device.kind
         # Record the re-registration time even if nothing changed (onupdate only fires when a value changes).
         row.updated_at = utcnow()
         self._session.flush()
@@ -52,7 +53,7 @@ class SqlDeviceTokenRepository(IDeviceTokenRepository):
             .where(AppDeviceTokenModel.user_id.in_(user_ids))
             .order_by(AppDeviceTokenModel.id)
         ).all()
-        return [DeviceToken(user_id=r.user_id, token=r.token, platform=r.platform) for r in rows]
+        return [DeviceToken(user_id=r.user_id, token=r.token, platform=r.platform, kind=r.kind) for r in rows]
 
 
 __all__ = ["SqlDeviceTokenRepository"]

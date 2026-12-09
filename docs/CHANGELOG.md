@@ -1,3 +1,8 @@
+## 2026-12-09（スマホアプリへの通知の宛先に Firebase Installation ID を受ける。ADR-0111）
+
+- firebase_messaging 17 のアプリ（flutterbase #22〜）は登録トークンの代わりに FID を登録してくる。`app_device_tokens.kind`（`token` / `fid`）を足し（移行 `0026`）、送るときに `message.token` と `message.fid` を選び分ける。既にある行は `token` のまま。移る間は古いアプリと新しいアプリの両方へ送る。
+- 派生アプリは notice へ写す。ほかの派生アプリには取り込んでいない（取り込まないままでも、移る間は FCM が `message.token` の FID を受け付けるので届く）。
+
 ## 2026-12-01（SSO の往復が 2 本重なると片方が `sso_state_invalid` で落ちた。往復ごとに Cookie を分けた。ADR-0110）
 
 - ログイン画面の自動の試し（`prompt=none`）と、`/api/auth/me` の 401 から始まる見えない枠の往復は同時に出ることがある。往復の状態を入れる Cookie が `sso_tx` の 1 つだけで、後から出た往復が先の往復の状態を上書きし、先に戻った往復がそれを消していた（nolumiawiki の本番で、ログインが 2 回要った）。
