@@ -81,8 +81,9 @@ erDiagram
         bigint id PK
         bigint user_id FK
         varchar(64) token_sha256 UK
-        text token "FCM の登録トークン"
+        text token "FCM の登録トークンか FID（kind で分かる）"
         varchar(16) platform "android"
+        varchar(8) kind "token / fid（既定 token）"
         datetime created_at "UTC"
         datetime updated_at "UTC（最後に登録し直した時刻）"
     }
