@@ -633,6 +633,14 @@ curl -X PATCH "<発行者 URL>/admin/clients/<client_id>" \
      -d '{"backchannel_logout_uri":"https://<ホスト>/api/auth/sso/backchannel-logout"}'
 ```
 
+⚠ **登録するのは `OIDC_CLIENT_ID` のクライアントだけ。携帯アプリのクライアント
+（`APP_CLIENT_IDS`）には登録しない。** この受け口は `OIDC_CLIENT_ID` 宛ての知らせしか
+受けず、ほかは 400（`sso_logout_token_rejected`）で断るので、IdP が諦めるまで送り直し続ける
+（task #1367）。携帯アプリのセッションはこのアプリが持っていない（毎回アクセストークンを
+確かめるだけ）ので、受けてもすることが無い。IdP はサインアウトのときに携帯アプリの
+リフレッシュトークンを自分で無効にし、利用者を止めたときの知らせは `OIDC_CLIENT_ID` 宛ての
+1 通で携帯アプリのトークンにも効く（止めた記録は利用者単位）。
+
 ⚠ **IdP からこのアプリへ届く経路が要る**（利用者のブラウザは通らない）。IdP が
 外へ出られない構成なら、内部の名前で登録する。
 
