@@ -16,6 +16,7 @@ from bounded_contexts.account_security.domain.exceptions import ChallengeNotFoun
 from bounded_contexts.account_security.infrastructure.account_security_models import (
     WebAuthnChallengeRecord,
 )
+from shared.kernel.database.purge import purge_expired
 from shared.kernel.timestamps import utcnow
 
 
@@ -26,7 +27,9 @@ class SqlWebAuthnChallengeRepository:
     def issue(self, challenge: WebAuthnChallenge) -> WebAuthnChallenge:
         # Expired ones would keep piling up if left alone, so clean up on every issuance.
         # The table doesn't bloat even without a dedicated periodic job.
-        self.session.execute(delete(WebAuthnChallengeRecord).where(WebAuthnChallengeRecord.expires_at < utcnow()))
+        purge_expired(
+            self.session, delete(WebAuthnChallengeRecord).where(WebAuthnChallengeRecord.expires_at < utcnow())
+        )
         self.session.add(
             WebAuthnChallengeRecord(
                 challenge_id=challenge.challenge_id,

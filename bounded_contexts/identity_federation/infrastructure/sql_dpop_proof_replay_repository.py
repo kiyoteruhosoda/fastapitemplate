@@ -20,6 +20,7 @@ from sqlalchemy.sql.dml import Insert
 from bounded_contexts.identity_federation.infrastructure.identity_federation_models import (
     DpopProofReplayRecord,
 )
+from shared.kernel.database.purge import purge_expired
 from shared.kernel.timestamps import to_naive_utc, utcnow
 
 
@@ -28,7 +29,7 @@ class SqlDpopProofReplayRepository:
     session: Session
 
     def record_if_unused(self, replay_key: str, retain_until: datetime) -> bool:
-        self.session.execute(delete(DpopProofReplayRecord).where(DpopProofReplayRecord.expires_at < utcnow()))
+        purge_expired(self.session, delete(DpopProofReplayRecord).where(DpopProofReplayRecord.expires_at < utcnow()))
         values = {"replay_key": replay_key, "expires_at": to_naive_utc(retain_until)}
         result = cast(CursorResult[Any], self.session.execute(self._insert_unless_present().values(**values)))
         return result.rowcount == 1

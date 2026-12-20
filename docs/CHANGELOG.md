@@ -1,3 +1,9 @@
+## 2026-12-20（期限切れの行の掃除で要求が 500 にならないようにした。ADR-0112）
+
+- MariaDB 13（11.6 から `innodb_snapshot_isolation` が既定で有効）では、同時に来た要求が同じ期限切れの行を消し合うと、片方がエラー 1020 で取引ごと取り消され 500 になる（lockbox-stg で 2026-12-19 に起きた）。
+- DPoP の証明の `jti`・WebAuthn の challenge・SSO のログインの札・セッションの取り消し・リフレッシュのセッションの 5 つの掃除を `shared/kernel/database/purge.py` の `purge_expired` にまとめた。MariaDB では別の接続の短い取引で消し、失敗は飛ばす。SQLite は今までどおり。
+- 派生アプリは `shared/kernel/database/purge.py`・`tests/integration/test_expired_rows_purge.py` を写し、各表の掃除の `session.execute(delete(...))` を `purge_expired(session, delete(...))` に替える。アプリ独自の使い捨ての表（札・合言葉など）も同じ。
+
 ## 2026-12-09（スマホアプリへの通知の宛先に Firebase Installation ID を受ける。ADR-0111）
 
 - firebase_messaging 17 のアプリ（flutterbase #22〜）は登録トークンの代わりに FID を登録してくる。`app_device_tokens.kind`（`token` / `fid`）を足し（移行 `0026`）、送るときに `message.token` と `message.fid` を選び分ける。既にある行は `token` のまま。移る間は古いアプリと新しいアプリの両方へ送る。
