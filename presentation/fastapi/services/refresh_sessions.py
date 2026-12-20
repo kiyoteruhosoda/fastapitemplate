@@ -25,6 +25,7 @@ from sqlalchemy import CursorResult, and_, delete, or_, select, update
 from sqlalchemy.orm import Session
 
 from shared.infrastructure.models import RefreshSession
+from shared.kernel.database.purge import purge_expired
 from shared.kernel.settings.settings import settings
 from shared.kernel.timestamps import utcnow
 
@@ -112,7 +113,7 @@ def lifetime_for(session: Session, continued_session_id: str | None) -> RefreshL
 def begin(session: Session, *, issued: IssuedRefreshToken, user_id: int) -> None:
     """Insert one row at the start of a login. Expired rows are purged here (there is no periodic
     job)."""
-    session.execute(delete(RefreshSession).where(RefreshSession.expires_at < utcnow()))
+    purge_expired(session, delete(RefreshSession).where(RefreshSession.expires_at < utcnow()))
     session.add(
         RefreshSession(
             id=issued.session_id,

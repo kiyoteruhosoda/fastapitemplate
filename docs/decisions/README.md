@@ -46,3 +46,4 @@
 | [ADR-0109](ADR-0109-app-diagnostic-reports.md) | アプリの診断 | 品質改善モードの診断を `POST /api/app/diagnostics` で受け、テナントの表に 1 件 1 行。見るは `diagnostics:view`・消すは `diagnostics:write`、機械は `/api/machine/diagnostics` で古い順に読む。1 MiB は本文を読む前に 413、長い文字列は切る、既定 30 日で消す |
 | [ADR-0110](ADR-0110-one-sso-cookie-per-round-trip.md) | SSO の往復の Cookie | 往復の状態を入れる Cookie を往復ごとに `sso_tx_<state の要約>` に分け、戻りは自分の分だけ読んで消す。ログイン画面はサインインの確かめ（とその中の枠の往復）が終わってから入口・自動の試しを出す |
 | [ADR-0111](ADR-0111-notify-apps-by-installation-id.md) | 通知の宛先の種類 | `app_device_tokens.kind`（`token` / `fid`）を足し、送るときに `message.token` と `message.fid` を選ぶ。既にある行は `token`。移る間は両方へ送る |
+| [ADR-0112](ADR-0112-purge-expired-rows-outside-the-request.md) | 期限切れの行の掃除 | 使い捨ての行の表（DPoP の証明の `jti`・WebAuthn の challenge・SSO のログインの札・セッションの取り消し・リフレッシュのセッションの 5 つ）の掃除は `purge_expired` だけを通す。MariaDB では別の接続の短い取引で消し、失敗（MariaDB 11.6 からの 1020 など）は飛ばして要求を続ける。SQLite は取引の中のまま |

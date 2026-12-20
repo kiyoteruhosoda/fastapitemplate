@@ -24,6 +24,7 @@ from bounded_contexts.identity_federation.domain.value_objects.federated_session
 from bounded_contexts.identity_federation.infrastructure.identity_federation_models import (
     SsoLoginTicketRecord,
 )
+from shared.kernel.database.purge import purge_expired
 from shared.kernel.timestamps import utcnow
 
 
@@ -32,7 +33,7 @@ class SqlSsoLoginTicketRepository:
     session: Session
 
     def issue(self, ticket: SsoLoginTicket) -> SsoLoginTicket:
-        self.session.execute(delete(SsoLoginTicketRecord).where(SsoLoginTicketRecord.expires_at < utcnow()))
+        purge_expired(self.session, delete(SsoLoginTicketRecord).where(SsoLoginTicketRecord.expires_at < utcnow()))
         self.session.add(
             SsoLoginTicketRecord(
                 ticket_hash=ticket.ticket_hash,
