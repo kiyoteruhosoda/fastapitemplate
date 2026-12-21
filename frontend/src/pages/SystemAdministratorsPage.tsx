@@ -13,6 +13,8 @@ import { FormDialog } from '../components/FormDialog'
 import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { usePendingRows } from '../hooks/usePendingRows'
+import { useReportError } from '../hooks/useReportError'
+import { useSessionDraft } from '../hooks/useSessionDraft'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 import { useAuth } from '../store/AuthContext'
@@ -29,34 +31,40 @@ interface Administrator {
   role: string | null
 }
 
+/** Input of the "add" dialog. */
+interface Draft {
+  email: string
+  username: string
+  role: SystemRole
+}
+
+const EMPTY_DRAFT: Draft = { email: '', username: '', role: 'system-admin' }
+
 export function SystemAdministratorsPage() {
   const { t } = useI18n()
   const { notify } = useToast()
+  const reportError = useReportError()
   const { user } = useAuth()
   const [administrators, setAdministrators] = useState<Administrator[]>([])
-  const [adding, setAdding] = useState(false)
-  const [email, setEmail] = useState('')
-  const [username, setUsername] = useState('')
-  const [role, setRole] = useState<SystemRole>('system-admin')
+  // The person being added; null while the dialog is closed. Kept across the sign-in round trip
+  // when the session expires (ADR-0104)
+  const [draft, setDraft] = useSessionDraft<Draft>('system-administrators')
   const { pendingActionOf, runForRow } = usePendingRows<'removal'>()
 
   const reload = () =>
     api.get<Administrator[]>('/api/system/administrators').then(setAdministrators)
 
   useEffect(() => {
-    void reload()
-  }, [])
+    void reload().catch(reportError)
+  }, [reportError])
 
   const [add, saving] = usePendingAction(async (e: SubmitEvent) => {
     e.preventDefault()
+    if (draft === null) return
     try {
       const designation = await api.post<{ invitation_sent: boolean }>(
         '/api/system/administrators',
-        {
-          email,
-          username,
-          role,
-        },
+        draft,
       )
       notify(
         'success',
@@ -64,10 +72,7 @@ export function SystemAdministratorsPage() {
           designation.invitation_sent ? 'tenants.invitationSent' : 'systemAdmins.invitationNotSent',
         ),
       )
-      setAdding(false)
-      setEmail('')
-      setUsername('')
-      setRole('system-admin')
+      setDraft(null)
       await reload()
     } catch (err) {
       notify('error', t(errorMessageKey(err)))
@@ -92,18 +97,18 @@ export function SystemAdministratorsPage() {
           type="button"
           className="button-primary"
           onClick={() => {
-            setAdding(true)
+            setDraft(EMPTY_DRAFT)
           }}
         >
           {t('systemAdmins.add')}
         </button>
       </div>
       <p className="hint">{t('systemAdmins.hint')}</p>
-      {adding && (
+      {draft && (
         <FormDialog
           title={t('systemAdmins.add')}
           onClose={() => {
-            setAdding(false)
+            setDraft(null)
           }}
         >
           <form className="dialog-form" onSubmit={add}>
@@ -111,29 +116,29 @@ export function SystemAdministratorsPage() {
               {t('login.email')}
               <input
                 type="email"
-                value={email}
+                value={draft.email}
                 required
                 onChange={(e) => {
-                  setEmail(e.target.value)
+                  setDraft({ ...draft, email: e.target.value })
                 }}
               />
             </label>
             <label>
               {t('tenants.adminName')}
               <input
-                value={username}
+                value={draft.username}
                 required
                 onChange={(e) => {
-                  setUsername(e.target.value)
+                  setDraft({ ...draft, username: e.target.value })
                 }}
               />
             </label>
             <label>
               {t('systemAdmins.role')}
               <select
-                value={role}
+                value={draft.role}
                 onChange={(e) => {
-                  setRole(e.target.value as SystemRole)
+                  setDraft({ ...draft, role: e.target.value as SystemRole })
                 }}
               >
                 {SYSTEM_ROLES.map((name) => (
@@ -147,7 +152,7 @@ export function SystemAdministratorsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setAdding(false)
+                  setDraft(null)
                 }}
               >
                 {t('common.cancel')}

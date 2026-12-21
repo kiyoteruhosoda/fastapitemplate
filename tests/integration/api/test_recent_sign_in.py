@@ -70,6 +70,16 @@ def test_a_stale_session_may_not_add_or_remove_passkeys(client: TestClient) -> N
     assert _refused(removed.status_code, removed.json())
 
 
+def test_a_stale_session_may_not_link_or_unlink_an_idp(client: TestClient) -> None:
+    """A link is an entrance too (ADR-0114 §2)."""
+    headers = _stale_session(client)
+
+    started = client.post("/api/auth/sso/link/start", headers=headers)
+    assert _refused(started.status_code, started.json())
+    removed = client.delete("/api/auth/sso/link", headers=headers)
+    assert _refused(removed.status_code, removed.json())
+
+
 def test_switching_roles_does_not_freshen_the_sign_in(client: TestClient) -> None:
     _stale_session(client)
     switched = client.post("/api/auth/switch-role", headers=_headers(client), json={"role": None})

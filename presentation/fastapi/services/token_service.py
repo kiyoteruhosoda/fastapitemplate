@@ -417,11 +417,24 @@ def _access_token(
             #   (ADR-0076 §5). A forgotten item would be empty only on that path.
             "username": user.username,
             CLAIM_TWO_FACTOR_SETUP: setup_required,
-            "exp": issued_at + timedelta(seconds=settings.access_token_expires_seconds),
+            "exp": _access_expiry(issued_at, carry),
         },
         settings.jwt_secret_key,
         algorithm=_ALGORITHM,
     )
+
+
+def _access_expiry(issued_at: datetime, carry: SessionCarryOver) -> datetime:
+    """The usual lifetime, cut at ``carry.not_after`` (ADR-0114)."""
+    usual = issued_at + timedelta(seconds=settings.access_token_expires_seconds)
+    return usual if carry.not_after is None else min(usual, carry.not_after)
+
+
+def access_token_expiry(token: str) -> datetime | None:
+    """When a verified access token ends (tz-aware UTC). ``None`` if it cannot be read."""
+    claims, _ = _decode(token)
+    expires = claims.get("exp") if claims is not None else None
+    return datetime.fromtimestamp(expires, tz=UTC) if isinstance(expires, int) else None
 
 
 def _logout_token(user: User, refresh_session_id: str, issued_at: datetime, expires_at: datetime) -> str:

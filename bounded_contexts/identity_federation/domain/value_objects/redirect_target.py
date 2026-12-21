@@ -12,6 +12,9 @@ from dataclasses import dataclass
 
 DEFAULT_TARGET = "/"
 
+_FIRST_PRINTABLE = 0x20
+_DELETE = 0x7F
+
 
 @dataclass(frozen=True)
 class RedirectTarget:
@@ -23,9 +26,13 @@ class RedirectTarget:
 
         ``//example.com`` is a "scheme-relative URL" that leaves the site, so it is rejected.
         ``\\`` is treated as ``/`` by some browsers, so it is rejected as well.
+        Browsers drop tabs and line breaks from a URL before reading it, so ``/<tab>/example.com``
+        is ``//example.com`` to them: any control character is rejected.
         """
         candidate = (value or "").strip()
         if not candidate.startswith(DEFAULT_TARGET):
+            return cls()
+        if any(ord(char) < _FIRST_PRINTABLE or ord(char) == _DELETE for char in candidate):
             return cls()
         if candidate.startswith(("//", "/\\")):
             return cls()

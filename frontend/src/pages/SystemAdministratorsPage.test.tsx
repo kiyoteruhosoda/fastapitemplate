@@ -5,7 +5,7 @@
  * and that the reason the server refused (e.g. the last one) is shown.
  */
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ToastProvider } from '../components/ToastNotification'
 import { I18nProvider } from '../i18n'
@@ -40,7 +40,7 @@ const ADMINISTRATORS = [
 
 async function renderPage() {
   apiGet.mockResolvedValue(ADMINISTRATORS)
-  render(
+  const view = render(
     <I18nProvider settings={SETTINGS}>
       <ToastProvider>
         <SystemAdministratorsPage />
@@ -48,6 +48,7 @@ async function renderPage() {
     </I18nProvider>,
   )
   await screen.findByText('second@ops.example')
+  return view
 }
 
 function rowOf(name: string): HTMLElement {
@@ -67,6 +68,42 @@ describe('SystemAdministratorsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apiDelete.mockResolvedValue(undefined)
+  })
+
+  afterEach(() => {
+    window.sessionStorage.clear()
+  })
+
+  it('shows the reason when the list cannot be loaded', async () => {
+    apiGet.mockRejectedValue(new ApiError(403, 'forbidden'))
+    render(
+      <I18nProvider settings={SETTINGS}>
+        <ToastProvider>
+          <SystemAdministratorsPage />
+        </ToastProvider>
+      </I18nProvider>,
+    )
+    expect(
+      await screen.findByText('You do not have permission for this operation.'),
+    ).toBeInTheDocument()
+  })
+
+  it('reopens the add dialog with its input after the page is rebuilt (sign-in round trip)', async () => {
+    const first = await renderPage()
+    fireEvent.click(screen.getByRole('button', { name: 'Add an operator or support staff' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.change(dialog.getByLabelText('Email'), { target: { value: 'third@ops.example' } })
+    fireEvent.change(dialog.getByLabelText('Role'), { target: { value: 'system-support' } })
+    first.unmount()
+
+    await renderPage()
+    const reopened = within(screen.getByRole('dialog'))
+    expect(reopened.getByLabelText('Email')).toHaveValue('third@ops.example')
+    expect(reopened.getByLabelText('Role')).toHaveValue('system-support')
+
+    // Closing discards it
+    fireEvent.click(reopened.getByRole('button', { name: 'Cancel' }))
+    expect(window.sessionStorage.length).toBe(0)
   })
 
   it('cannot remove yourself (no remove button)', async () => {

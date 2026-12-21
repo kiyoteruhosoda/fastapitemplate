@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+import { useReportError } from '../hooks/useReportError'
 import { useI18n } from '../i18n'
 import { api } from '../services/api'
 import { formatWithLocalZone } from '../services/localTime'
@@ -54,12 +55,14 @@ export function DiagnosticsPage() {
   const { t, locale } = useI18n()
   const [reports, setReports] = useState<DiagnosticReportPage>({ entries: [], total: 0 })
   const [page, setPage] = useState(0)
+  const reportError = useReportError()
 
   useEffect(() => {
     void api
       .get<DiagnosticReportPage>(`/api/admin/diagnostics${buildLogQuery({}, page, PAGE_SIZE)}`)
       .then(setReports)
-  }, [page])
+      .catch(reportError)
+  }, [page, reportError])
 
   const range = pageRange(reports.total, page, reports.entries.length, PAGE_SIZE)
 

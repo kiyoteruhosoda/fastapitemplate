@@ -15,6 +15,7 @@ import { FormDialog } from '../components/FormDialog'
 import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { usePendingRows } from '../hooks/usePendingRows'
+import { useReportError } from '../hooks/useReportError'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 import { loginPathOf } from '../services/tenantEntrance'
@@ -68,6 +69,7 @@ type RowAction = 'status'
 export function TenantsPage() {
   const { t } = useI18n()
   const { notify } = useToast()
+  const reportError = useReportError()
   const { hasScope } = useAuth()
   // Support staff only view the list. No buttons for changing operations
   const canManage = hasScope('tenant:manage')
@@ -79,8 +81,8 @@ export function TenantsPage() {
   const reload = () => api.get<Tenant[]>('/api/system/tenants').then(setTenants)
 
   useEffect(() => {
-    void reload()
-  }, [])
+    void reload().catch(reportError)
+  }, [reportError])
 
   const open = (next: Dialog) => {
     const tenant = next.kind === 'create' ? null : next.tenant

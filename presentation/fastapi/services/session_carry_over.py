@@ -32,6 +32,9 @@ class SessionCarryOver:
     signed_in_with_passkey: bool = False
     #: Create a new row but inherit the lifetime from this record (password change; ADR-0101)
     lifetime_from_session_id: str | None = None
+    #: The reissued access token ends no later than this (tz-aware UTC). An SSO login is renewed
+    #: by asking the IdP only (ADR-0104), so a role switch must not hand out more time (ADR-0114)
+    not_after: datetime | None = None
 
 
 #: A session that just came in through an entrance

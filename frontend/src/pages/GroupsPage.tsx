@@ -11,6 +11,8 @@ import { FormDialog } from '../components/FormDialog'
 import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { usePendingRows } from '../hooks/usePendingRows'
+import { useReportError } from '../hooks/useReportError'
+import { useSessionDraft } from '../hooks/useSessionDraft'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 
@@ -40,22 +42,24 @@ const EMPTY_DRAFT: Draft = { id: null, name: '', description: '', memberIds: [] 
 export function GroupsPage() {
   const { t } = useI18n()
   const { notify } = useToast()
+  const reportError = useReportError()
   const [groups, setGroups] = useState<Group[]>([])
   const [candidates, setCandidates] = useState<Member[]>([])
-  const [draft, setDraft] = useState<Draft | null>(null)
+  // Kept across the sign-in round trip when the session expires (ADR-0104)
+  const [draft, setDraft] = useSessionDraft<Draft>('groups')
   const { pendingActionOf, runForRow } = usePendingRows<'removal'>()
 
   const reload = () => api.get<Group[]>('/api/admin/groups').then(setGroups)
 
   useEffect(() => {
-    void reload()
+    void reload().catch(reportError)
     void api
       .get<Member[]>('/api/admin/groups/users')
       .then(setCandidates)
       .catch(() => {
         setCandidates([])
       })
-  }, [])
+  }, [reportError])
 
   const toggleMember = (id: number) => {
     setDraft((current) =>

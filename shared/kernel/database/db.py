@@ -26,11 +26,22 @@ def get_engine() -> sa.Engine:
         url = settings.database_uri
         if not url:
             raise RuntimeError("DATABASE_URI is not set. Check the environment variables.")
-        kwargs: dict[str, object] = {}
-        if not url.startswith("sqlite"):
-            kwargs = {"pool_pre_ping": True, "pool_recycle": 3600}
-        _engine = sa.create_engine(url, **kwargs)
+        _engine = sa.create_engine(url, **engine_options(url))
     return _engine
+
+
+def engine_options(url: str) -> dict[str, object]:
+    """Options of the engine for *url*.
+
+    ⚠ **READ COMMITTED on MariaDB / MySQL** (ADR-0113). The code takes a row lock (``FOR UPDATE``) and then
+    reads what it is about to change. Under InnoDB's default REPEATABLE READ those reads come from the
+    snapshot taken at the request's first query, so a write that waited for the lock checked stale rows
+    (a lost update); from MariaDB 11.6 the lock itself fails with error 1020 instead. Under READ COMMITTED
+    every statement sees what is committed, which is what "lock, then check" needs.
+    """
+    if url.startswith("sqlite"):
+        return {}
+    return {"pool_pre_ping": True, "pool_recycle": 3600, "isolation_level": "READ COMMITTED"}
 
 
 def set_engine(engine: sa.Engine | None) -> None:
@@ -52,4 +63,4 @@ def get_session_factory() -> sessionmaker[Session]:
     return _session_factory
 
 
-__all__ = ["Base", "get_engine", "get_session_factory", "set_engine"]
+__all__ = ["Base", "engine_options", "get_engine", "get_session_factory", "set_engine"]

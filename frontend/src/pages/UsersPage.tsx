@@ -17,6 +17,7 @@ import { PasswordInput } from '../components/PasswordInput'
 import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { usePendingRows } from '../hooks/usePendingRows'
+import { useReportError } from '../hooks/useReportError'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 
@@ -63,6 +64,7 @@ type RowAction = 'update' | 'removal'
 export function UsersPage() {
   const { t } = useI18n()
   const { notify } = useToast()
+  const reportError = useReportError()
   const [users, setUsers] = useState<User[]>([])
   const [roles, setRoles] = useState<Role[]>([])
   const [email, setEmail] = useState('')
@@ -75,14 +77,14 @@ export function UsersPage() {
   const reload = () => api.get<User[]>('/api/admin/users').then(setUsers)
 
   useEffect(() => {
-    void reload()
+    void reload().catch(reportError)
     void api
       .get<Role[]>('/api/admin/roles')
       .then(setRoles)
       .catch(() => {
         setRoles([])
       })
-  }, [])
+  }, [reportError])
 
   /**
    * Roles shown as columns. Even if the role list (`GET /api/admin/roles`) cannot be read,

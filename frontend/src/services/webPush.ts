@@ -5,9 +5,10 @@
  * and keys to the server. Receiving and showing notifications is the Service Worker's job
  * (`public/push-sw.js`).
  *
- * WARNING: **Subscriptions are per browser; registrations are per user.** If someone else signs
- * in on the same browser, the previous user's subscription remains. Always ask the server whether
- * it is on (`/push/status`).
+ * WARNING: **Subscriptions are per browser; registrations are per user.** Signing out removes
+ * both ({@link releasePushOnSignOut}), but a session that merely expired leaves them, so someone
+ * else signing in on the same browser can still find the previous user's subscription. Always ask
+ * the server whether it is on (`/push/status`).
  */
 import { api } from './api'
 
@@ -42,8 +43,32 @@ export function applicationServerKey(publicKey: string): Uint8Array<ArrayBuffer>
   return bytes
 }
 
+/** How long to wait for the Service Worker before giving up. */
+export const WORKER_READY_TIMEOUT_MS = 10_000
+
+/**
+ * The active Service Worker registration, or a rejection when none becomes ready in time.
+ *
+ * WARNING: **`navigator.serviceWorker.ready` never settles when no worker gets registered**
+ * (registration failed, or the worker failed to install). Awaiting it bare leaves the caller
+ * waiting forever, and the setting stuck on "Loading...".
+ */
+async function readyRegistration(): Promise<ServiceWorkerRegistration> {
+  let timer = 0
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = window.setTimeout(() => {
+      reject(new Error('service worker not ready'))
+    }, WORKER_READY_TIMEOUT_MS)
+  })
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, timeout])
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 async function currentSubscription(): Promise<PushSubscription | null> {
-  const registration = await navigator.serviceWorker.ready
+  const registration = await readyRegistration()
   return registration.pushManager.getSubscription()
 }
 
@@ -52,7 +77,13 @@ export async function pushState(): Promise<PushState> {
   const config = await api.get<PushConfig>('/api/notifications/push')
   if (!config.enabled) return 'unavailable'
   if (Notification.permission === 'denied') return 'denied'
-  const subscription = await currentSubscription()
+  let subscription: PushSubscription | null
+  try {
+    subscription = await currentSubscription()
+  } catch {
+    // No worker to receive with: this browser can't take notifications as it is now
+    return 'unsupported'
+  }
   if (!subscription) return 'off'
   const status = await api.post<{ subscribed: boolean }>('/api/notifications/push/status', {
     endpoint: subscription.endpoint,
@@ -66,7 +97,7 @@ export async function enablePush(): Promise<PushState> {
   if (!config.enabled || !config.public_key) return 'unavailable'
   if ((await Notification.requestPermission()) !== 'granted') return 'denied'
 
-  const registration = await navigator.serviceWorker.ready
+  const registration = await readyRegistration()
   let subscription = await registration.pushManager.getSubscription()
   if (subscription) {
     // An old subscription handed to a server whose key changed won't deliver. Recreate it if the
@@ -98,4 +129,33 @@ export async function disablePush(): Promise<PushState> {
     await subscription.unsubscribe()
   }
   return 'off'
+}
+
+/**
+ * Stop notifications to this browser when its user signs out. Never rejects (best effort).
+ *
+ * Without this the server keeps the registration, and notices addressed to the signed-out user
+ * keep appearing on a device they left (or in front of the next person to use it).
+ *
+ * WARNING: Call it **before** `POST /api/auth/logout`: the server needs the session to know whose
+ * registration to remove. The browser side is unsubscribed even if that request fails, so the
+ * push service stops delivering either way.
+ *
+ * Asks for the registration instead of waiting for `ready`, so a browser with no worker does
+ * not hold up the sign-out.
+ */
+export async function releasePushOnSignOut(): Promise<void> {
+  if (!pushSupported()) return
+  try {
+    const registration = await navigator.serviceWorker.getRegistration()
+    const subscription = await registration?.pushManager.getSubscription()
+    if (!subscription) return
+    try {
+      await api.post('/api/notifications/push/unsubscribe', { endpoint: subscription.endpoint })
+    } finally {
+      await subscription.unsubscribe()
+    }
+  } catch {
+    // Signing out goes on regardless
+  }
 }

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -14,6 +14,9 @@ from bounded_contexts.identity_federation.domain.entities.session_revocation imp
 )
 from bounded_contexts.identity_federation.domain.value_objects.federated_login import (
     FederatedLogin,
+)
+from bounded_contexts.identity_federation.domain.value_objects.federated_session import (
+    FederatedSession,
 )
 from bounded_contexts.identity_federation.infrastructure.identity_federation_models import (
     FederatedSessionRevocationRecord,
@@ -62,6 +65,9 @@ class SqlSessionRevocationRepository:
         ⚠ **Rows with NULL ``session_id`` are per-user stops**, so they match whatever our
         ``session_id`` is. Conversely, when ours is ``None`` (an IdP that doesn't provide
         ``sid``), only per-user rows match.
+
+        A notice may name the session alone (``sid`` without ``sub``; OpenID Connect Back-Channel
+        Logout 1.0 §2.4). Such a row has an empty subject and matches by session (ADR-0114 §3).
         """
         record = FederatedSessionRevocationRecord
         target = login.session
@@ -72,13 +78,22 @@ class SqlSessionRevocationRepository:
             select(record.jti)
             .where(
                 record.issuer == target.issuer,
-                record.subject == target.subject,
+                self._names(target),
                 record.revoked_at >= login.started_at,
                 matches_session,
             )
             .limit(1)
         )
         return found is not None
+
+    @staticmethod
+    def _names(target: FederatedSession) -> ColumnElement[bool]:
+        """The record names this login: by its subject, or by its session alone."""
+        record = FederatedSessionRevocationRecord
+        by_subject: ColumnElement[bool] = record.subject == target.subject
+        if target.session_id is None:
+            return by_subject
+        return or_(by_subject, and_(record.subject == "", record.session_id == target.session_id))
 
 
 __all__ = ["SqlSessionRevocationRepository"]

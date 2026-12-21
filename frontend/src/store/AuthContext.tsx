@@ -8,6 +8,7 @@ import { subscribeSessionEnded } from '../services/sessionEnded'
 import { exchangeSsoTicket, startSsoLogout } from '../services/sso'
 import { clearSilentSsoMarks, markSignedOut } from '../services/silentSso'
 import { rememberTenant, rememberedTenant } from '../services/tenantEntrance'
+import { releasePushOnSignOut } from '../services/webPush'
 import { assertPasskey, type PasskeyChallenge } from '../services/webauthn'
 
 export interface Me {
@@ -59,7 +60,11 @@ interface AuthValue {
    * Returns the return-to location (the screen that started SSO).
    */
   completeSsoLogin: (ticket: string) => Promise<string>
-  /** Sign out. Whether it reaches the IdP depends on the server setting (off by default). */
+  /**
+   * Sign out. Whether it reaches the IdP depends on the server setting (off by default).
+   * Rejects when the server could not be reached: the session cookie is still valid then, so the
+   * caller must say so instead of leaving a screen that only looks signed out.
+   */
   logout: () => Promise<void>
   refreshMe: () => Promise<void>
   /** Switch the active role (null returns to all roles. ADR-0078 §1). */
@@ -183,17 +188,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /**
    * Sign out.
    *
-   * **The app session is always ended.** Whether it goes through to the IdP is decided by the
+   * **The app session is ended whenever the server can be reached.** Whether it goes through to the IdP is decided by the
    * server setting (`OIDC_RP_LOGOUT_ENABLED`; disabled by default). That decision already
    * arrives on `/me`, so **signing out needs no extra request**.
    *
    * ⚠ **Read the destination before `setUser(null)`.** Read afterwards, `user` is already null
    * and the IdP is never reached even when enabled.
    *
-   * ⚠ **Drop local state without waiting for the round trip.** If `setUser(null)` comes after
-   * `POST /logout`, then on a slow or broken connection **pressing the button changes nothing**
-   * (it does not look signed out and invites pressing again). Clearing local copies does not
-   * need the round trip to succeed — dropping the cookie is the server's job anyway.
+   * ⚠ **The screen turns signed out only after the server took the sign-out** (task #1387).
+   * The cookie is httpOnly, so only the server can drop it. Turning the screen first let the
+   * person leave the page (or open another) while the request was still on its way: the browser
+   * dropped it and the session stayed, behind a screen that said otherwise. The caller shows the
+   * button as busy meanwhile (`usePendingAction`), so a slow connection does not look like
+   * nothing happened.
+   *
+   * ⚠ **A sign-out that never reached the server is not a sign-out.** If the request failed
+   * (network error or 5xx) the session is still valid: nothing local changes, the IdP is skipped,
+   * and the promise rejects so the caller reports it. A 4xx is an answer from the server and
+   * counts as signed out.
+   *
+   * ⚠ **Release device notifications before `POST /logout`** (the server needs the session to
+   * know whose registration to remove).
    *
    * ⚠ **Wait for `POST /logout` to finish before sending the user to the IdP.** That is a page
    * navigation; starting it without waiting can abort the cookie-dropping round trip and leave
@@ -201,13 +216,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
    */
   const logout = async () => {
     const toIdp = user?.rp_logout_enabled ?? false
+    await releasePushOnSignOut()
+    // The server drops the cookie (it is httpOnly, so it cannot be removed from here).
+    try {
+      await api.post('/api/auth/logout')
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status >= SERVER_ERROR) throw error
+    }
     setUser(null)
     // The IdP SSO session stays by default, so opening the login screen must not sign back in
     // without a click (ADR-0077 §9)
     markSignedOut()
     clearSessionDrafts()
-    // The server drops the cookie (it is httpOnly, so it cannot be removed from here).
-    await api.post('/api/auth/logout').catch(() => undefined)
     if (toIdp) startSsoLogout(rememberedTenant())
   }
 

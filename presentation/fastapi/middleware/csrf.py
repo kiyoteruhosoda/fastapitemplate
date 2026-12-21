@@ -53,7 +53,10 @@ _ENTRANCES = frozenset(
 
 
 def _authenticated_by_cookie(request: Request) -> bool:
-    if request.headers.get("Authorization"):
+    # Only a bearer token takes the request out of cookie authentication. Any other
+    # ``Authorization`` value is ignored by the token reader, which then falls back to the cookie
+    # (ADR-0114 §5)
+    if request.headers.get("Authorization", "").lower().startswith("bearer "):
         return False
     return bool(request.cookies.get(ACCESS_TOKEN_COOKIE) or request.cookies.get(REFRESH_TOKEN_COOKIE))
 

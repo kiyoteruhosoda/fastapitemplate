@@ -315,6 +315,9 @@ class CurrentSession:
     refresh_session_id: str | None = None
     #: Whether the login used a passkey (ADR-0093). Carried over on reissue.
     signed_in_with_passkey: bool = False
+    #: When the presented access token ends (tz-aware UTC). An SSO login's reissue keeps it
+    #: (ADR-0114).
+    expires_at: datetime | None = None
 
 
 def get_current_session(
@@ -333,13 +336,21 @@ def get_current_session(
     not suspended**: otherwise a suspended user could **keep receiving new tokens forever** just
     by switching repeatedly. **The lifetime bound would break there.**
     """
-    from presentation.fastapi.services.token_service import TokenService
+    from presentation.fastapi.services.token_service import TokenService, access_token_expiry
 
     token = _extract_token(credentials, access_token_cookie)
     if token and TokenService.session_is_revoked(token, session=db):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"error": "invalid_token", "reason": "session_revoked"},
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    if not user.is_active:
+        # The check the note above promises: without it a suspended user kept receiving new
+        # tokens by switching roles (task #1387)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"error": "invalid_token", "reason": "user_inactive"},
             headers={"WWW-Authenticate": "Bearer"},
         )
     principal, _ = TokenService.verify_access_token_with_reason(token or "")
@@ -350,6 +361,7 @@ def get_current_session(
         authenticated_at=principal.authenticated_at if principal is not None else None,
         refresh_session_id=TokenService.refresh_session_id_of(token) if token else None,
         signed_in_with_passkey=TokenService.signed_in_with_passkey_of(token) if token else False,
+        expires_at=access_token_expiry(token) if token else None,
     )
 
 

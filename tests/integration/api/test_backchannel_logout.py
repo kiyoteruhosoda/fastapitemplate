@@ -57,6 +57,8 @@ class _StubGateway:
     """
 
     sid: str = "session-1"
+    #: Whether logout notices name the user (``sub``). The spec allows ``sid`` alone
+    notices_name_the_user: bool = True
     rejected: set[str] = field(default_factory=set)
 
     def authorization_url(self, request: AuthorizationRequest) -> str:
@@ -79,10 +81,11 @@ class _StubGateway:
         claims: dict[str, Any] = {
             "iss": _ISSUER,
             "aud": verification.provider.client_id,
-            "sub": _SUBJECT,
             "jti": jti,
             "events": {LOGOUT_EVENT: {}},
         }
+        if self.notices_name_the_user:
+            claims["sub"] = _SUBJECT
         if sid:
             claims["sid"] = sid
         return claims
@@ -145,6 +148,26 @@ def _reissue(client: TestClient) -> int:
         headers={CSRF_HEADER: client.cookies[CSRF_COOKIE]},
     )
     return response.status_code
+
+
+def test_a_notice_naming_the_session_alone_ends_that_session(sso_client: TestClient, gateway: _StubGateway) -> None:
+    """``sid`` without ``sub`` is a valid notice; it used to be answered 200 and stop nothing
+    (ADR-0114 §3)."""
+    _sign_in_with_sso(sso_client)
+    gateway.notices_name_the_user = False
+
+    assert _post_logout(sso_client, "session-1|delivery-1") == 200
+
+    assert _reissue(sso_client) == 401
+
+
+def test_a_notice_naming_another_session_alone_ends_nothing(sso_client: TestClient, gateway: _StubGateway) -> None:
+    _sign_in_with_sso(sso_client)
+    gateway.notices_name_the_user = False
+
+    assert _post_logout(sso_client, "session-9|delivery-1") == 200
+
+    assert _reissue(sso_client) == 200
 
 
 def test_a_stop_from_the_idp_ends_the_session_at_the_next_refresh(sso_client: TestClient) -> None:
