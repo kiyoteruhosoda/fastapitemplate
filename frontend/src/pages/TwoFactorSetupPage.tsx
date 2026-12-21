@@ -7,6 +7,7 @@
  */
 import { ActionButton } from '../components/ActionButton'
 import { AppMark } from '../components/AppMark'
+import { useToast } from '../components/ToastNotification'
 import { TwoFactorControls } from '../components/TwoFactorControls'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { useI18n } from '../i18n'
@@ -16,12 +17,20 @@ import { useAuth } from '../store/AuthContext'
 export function TwoFactorSetupPage() {
   const { t } = useI18n()
   const { refreshMe, logout } = useAuth()
+  const { notify } = useToast()
 
   const onEnabled = async () => {
     await api.post('/api/auth/refresh')
     await refreshMe()
   }
-  const [signOut, signingOut] = usePendingAction(logout)
+  const [signOut, signingOut] = usePendingAction(async () => {
+    try {
+      await logout()
+    } catch {
+      // The server was not reached (still signed in)
+      notify('error', t('logout.failed'))
+    }
+  })
 
   return (
     <div className="auth-page">

@@ -233,6 +233,48 @@ def test_renewing_carries_the_role_and_the_sign_in_time(sso_client: TestClient) 
     assert REFRESH_TOKEN_COOKIE not in sso_client.cookies
 
 
+def test_switching_roles_gives_an_sso_login_no_more_time(sso_client: TestClient) -> None:
+    """Only the IdP renews an SSO login. Switching every few minutes used to keep it alive
+    without ever asking (ADR-0114 §1)."""
+    _sign_in_with_sso(sso_client)
+    claims = _claims(sso_client.cookies[ACCESS_TOKEN_COOKIE])
+    ends = int((utcnow_aware() + timedelta(seconds=60)).timestamp())
+    claims["exp"] = ends
+    _replace_access_cookie(sso_client, claims)
+
+    switched = sso_client.post(
+        "/api/auth/switch-role", json={"role": "owner"}, headers={CSRF_HEADER: sso_client.cookies[CSRF_COOKIE]}
+    )
+
+    assert switched.status_code == 200
+    assert 0 < switched.json()["expires_in"] <= 60
+    # Read from the response: the jar now also holds the cookie this test put in by hand
+    after = _claims(switched.cookies[ACCESS_TOKEN_COOKIE])
+    assert after["active_role"] == "owner"
+    assert after["exp"] == ends
+
+
+def test_a_ticket_is_redeemed_only_by_the_browser_it_was_handed_to(sso_client: TestClient) -> None:
+    """The ticket travels in a URL; on its own it signs nobody in (ADR-0114 §4)."""
+    redirect = sso_client.get("/api/auth/sso/login", follow_redirects=False)
+    callback = sso_client.get(
+        f"/api/auth/sso/callback?code=c&state={_state_of(redirect.headers['location'])}",
+        follow_redirects=False,
+    )
+    ticket = callback.headers["location"].split("ticket=")[1]
+    assert any(header.startswith("sso_ho_") and "HttpOnly" in header for header in _set_cookie_headers(callback))
+
+    with TestClient(sso_client.app) as stranger:
+        refused = stranger.post("/api/auth/sso/token", json={"ticket": ticket})
+        assert refused.status_code == 401
+        assert ACCESS_TOKEN_COOKIE not in stranger.cookies
+
+    # The stranger did not use it up
+    exchanged = sso_client.post("/api/auth/sso/token", json={"ticket": ticket})
+    assert exchanged.status_code == 200
+    assert sso_client.get("/api/auth/me").status_code == 200
+
+
 def test_renewing_without_a_previous_token_signs_in_afresh(sso_client: TestClient) -> None:
     renewed = _renew(sso_client)
     assert renewed.headers["location"] == f"{_RENEWED}?result=renewed"

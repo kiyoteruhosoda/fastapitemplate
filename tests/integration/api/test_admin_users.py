@@ -1,5 +1,10 @@
+from datetime import timedelta
+from unittest.mock import patch
+
 from fastapi.testclient import TestClient
 
+from presentation.fastapi.middleware.csrf import CSRF_COOKIE, CSRF_HEADER
+from shared.kernel.timestamps import utcnow
 from tests.conftest import sign_in
 
 
@@ -107,3 +112,49 @@ def test_unknown_role_rejected(client: TestClient, admin_headers: dict[str, str]
         },
     )
     assert response.status_code == 400
+
+
+def test_a_suspended_user_cannot_reissue_tokens(
+    client: TestClient, other_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    """Task #1387: switching roles used to hand a suspended user new tokens, again and again."""
+    created = client.post(
+        "/api/admin/users",
+        headers=admin_headers,
+        json={"email": "leaver@example.com", "username": "leaver", "password": "leaver-pass-1", "roles": ["member"]},
+    )
+    assert created.status_code == 201, created.text
+    headers = sign_in(other_client, "leaver@example.com", "leaver-pass-1")
+    assert other_client.post("/api/auth/switch-role", json={"role": None}, headers=headers).status_code == 200
+
+    suspended = client.put(f"/api/admin/users/{created.json()['id']}", headers=admin_headers, json={"is_active": False})
+    assert suspended.status_code == 200
+
+    # The first switch started a new session, with a new CSRF token
+    headers = {CSRF_HEADER: other_client.cookies[CSRF_COOKIE]}
+    refused = other_client.post("/api/auth/switch-role", json={"role": None}, headers=headers)
+    assert refused.status_code == 401
+    assert refused.json()["detail"]["reason"] == "user_inactive"
+
+
+def test_suspending_ends_the_sign_ins_even_after_activating_again(
+    client: TestClient, other_client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    created = client.post(
+        "/api/admin/users",
+        headers=admin_headers,
+        json={"email": "leaver@example.com", "username": "leaver", "password": "leaver-pass-1", "roles": ["member"]},
+    )
+    user_id = created.json()["id"]
+    sign_in(other_client, "leaver@example.com", "leaver-pass-1")
+
+    # The boundary is compared in whole seconds: suspend a few seconds after the sign-in
+    later = utcnow() + timedelta(seconds=5)
+    with patch("shared.infrastructure.models.user.utcnow", return_value=later):
+        for active in (False, True):
+            changed = client.put(f"/api/admin/users/{user_id}", headers=admin_headers, json={"is_active": active})
+            assert changed.status_code == 200
+
+    # The sign-in from before the suspension does not come back by itself
+    refreshed = other_client.post("/api/auth/refresh", headers={CSRF_HEADER: other_client.cookies[CSRF_COOKIE]})
+    assert refreshed.status_code == 401

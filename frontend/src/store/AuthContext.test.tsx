@@ -20,13 +20,15 @@ import { maySilentSso } from '../services/silentSso'
 import { rememberTenant, rememberedTenant } from '../services/tenantEntrance'
 import { AuthProvider, RECONNECT_INTERVAL_MS, useAuth, type Me } from './AuthContext'
 
-const { get, post, exchangeSsoTicket, startSsoLogout, assertPasskey } = vi.hoisted(() => ({
-  get: vi.fn(),
-  post: vi.fn(),
-  exchangeSsoTicket: vi.fn(),
-  startSsoLogout: vi.fn(),
-  assertPasskey: vi.fn(),
-}))
+const { get, post, exchangeSsoTicket, startSsoLogout, assertPasskey, releasePushOnSignOut } =
+  vi.hoisted(() => ({
+    get: vi.fn(),
+    post: vi.fn(),
+    exchangeSsoTicket: vi.fn(),
+    startSsoLogout: vi.fn(),
+    assertPasskey: vi.fn(),
+    releasePushOnSignOut: vi.fn(),
+  }))
 
 vi.mock('../services/api', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiModule>()),
@@ -34,6 +36,7 @@ vi.mock('../services/api', async (importOriginal) => ({
 }))
 vi.mock('../services/sso', () => ({ exchangeSsoTicket, startSsoLogout }))
 vi.mock('../services/webauthn', () => ({ assertPasskey }))
+vi.mock('../services/webPush', () => ({ releasePushOnSignOut }))
 
 const ME: Me = {
   user_id: 1,
@@ -203,12 +206,114 @@ describe('AuthProvider', () => {
       act(() => {
         done = auth.current().logout()
       })
+      // Device notifications are released first, so the request goes out a moment later
+      await waitFor(() => {
+        expect(post).toHaveBeenCalledWith('/api/auth/logout')
+      })
       expect(startSsoLogout).not.toHaveBeenCalled()
       await act(async () => {
         finishLogout(undefined)
         await done
       })
       expect(startSsoLogout).toHaveBeenCalledWith('acme')
+    })
+
+    it('turns the screen signed out only after the server took the sign-out (task #1387)', async () => {
+      get.mockResolvedValue(ME)
+      let finishLogout: (value: unknown) => void = () => undefined
+      post.mockImplementation((path: string) =>
+        path === '/api/auth/logout'
+          ? new Promise((resolve) => {
+              finishLogout = resolve
+            })
+          : Promise.resolve({ expires_in: 300 }),
+      )
+      const auth = renderAuth()
+      await waitFor(() => {
+        expect(auth.current().user).toEqual(ME)
+      })
+      let done: Promise<void> = Promise.resolve()
+      act(() => {
+        done = auth.current().logout()
+      })
+      await waitFor(() => {
+        expect(post).toHaveBeenCalledWith('/api/auth/logout')
+      })
+      // Leaving the page now would drop the request; the screen must not say signed out yet
+      expect(auth.current().user).toEqual(ME)
+      await act(async () => {
+        finishLogout(undefined)
+        await done
+      })
+      expect(auth.current().user).toBeNull()
+    })
+
+    it('releases device notifications before the session is ended', async () => {
+      get.mockResolvedValue(ME)
+      const order: string[] = []
+      releasePushOnSignOut.mockImplementation(() => {
+        order.push('push')
+        return Promise.resolve()
+      })
+      post.mockImplementation((path: string) => {
+        order.push(path)
+        return Promise.resolve(undefined)
+      })
+      const auth = renderAuth()
+      await waitFor(() => {
+        expect(auth.current().user).toEqual(ME)
+      })
+      await act(() => auth.current().logout())
+      expect(order).toEqual(['push', '/api/auth/logout'])
+    })
+
+    it('when the request never reached the server, rejects and shows the user as still signed in', async () => {
+      get.mockResolvedValue({ ...ME, rp_logout_enabled: true })
+      post.mockRejectedValue(new TypeError('Failed to fetch'))
+      const auth = renderAuth()
+      await waitFor(() => {
+        expect(auth.current().user).not.toBeNull()
+      })
+      let failure: unknown = null
+      await act(() =>
+        auth
+          .current()
+          .logout()
+          .catch((error: unknown) => {
+            failure = error
+          }),
+      )
+      expect(failure).toBeInstanceOf(TypeError)
+      // The cookie is still valid, so /me answers and the screen must not look signed out
+      expect(auth.current().user).not.toBeNull()
+      expect(startSsoLogout).not.toHaveBeenCalled()
+      // Still signed in: the session may go on being renewed through the IdP
+      expect(maySilentSso(new URLSearchParams())).toBe(true)
+    })
+
+    it('treats a server failure (5xx) the same as not reaching it', async () => {
+      get.mockResolvedValue(ME)
+      post.mockRejectedValue(new ApiError(502, 'unknown_error'))
+      const auth = renderAuth()
+      await waitFor(() => {
+        expect(auth.current().user).toEqual(ME)
+      })
+      await act(async () => {
+        await expect(auth.current().logout()).rejects.toBeInstanceOf(ApiError)
+      })
+      expect(auth.current().user).toEqual(ME)
+    })
+
+    it('counts a refusal answered by the server (4xx) as signed out', async () => {
+      get.mockResolvedValue(ME)
+      post.mockRejectedValue(new ApiError(401, 'invalid_token'))
+      const auth = renderAuth()
+      await waitFor(() => {
+        expect(auth.current().user).toEqual(ME)
+      })
+      await act(() => auth.current().logout())
+      expect(auth.current().user).toBeNull()
+      expect(maySilentSso(new URLSearchParams())).toBe(false)
     })
   })
 

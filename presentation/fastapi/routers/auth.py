@@ -196,6 +196,7 @@ def switch_role(
     You cannot switch to a role you don't hold (permissions never increase).
 
     ⚠ **The entrance (IdP session) carries over unchanged** (ADR-0077 §3).
+    ⚠ **An SSO login gets no more time here** (ADR-0114): only the IdP renews it (ADR-0104).
     """
     user = current.user
     if body.role is not None and body.role not in user.role_names:
@@ -211,6 +212,7 @@ def switch_role(
             authenticated_at=current.authenticated_at,
             refresh_session_id=current.refresh_session_id,
             signed_in_with_passkey=current.signed_in_with_passkey,
+            not_after=current.expires_at if current.federated_login is not None else None,
         ),
     )
     audit.execute(AuditEventType.ROLE_SWITCHED, reason=f"role={body.role or 'all'}")

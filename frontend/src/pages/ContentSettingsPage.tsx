@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import { ActionButton } from '../components/ActionButton'
 import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
+import { useReportError } from '../hooks/useReportError'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 import { useAuth } from '../store/AuthContext'
@@ -37,10 +38,11 @@ export function ContentSettingsPage() {
   const canWrite = hasScope('content-settings:write')
   const [items, setItems] = useState<ContentSetting[]>([])
   const [edits, setEdits] = useState<Record<string, SettingValue | null>>({})
+  const reportError = useReportError()
 
   useEffect(() => {
-    void api.get<ContentSetting[]>(ENDPOINT).then(setItems)
-  }, [])
+    void api.get<ContentSetting[]>(ENDPOINT).then(setItems).catch(reportError)
+  }, [reportError])
 
   const [save, saving] = usePendingAction(async () => {
     try {

@@ -1,11 +1,14 @@
 import type { RefObject } from 'react'
 import { Link } from 'react-router-dom'
 
+import { usePendingAction } from '../hooks/usePendingAction'
 import { useI18n } from '../i18n'
 import { useAuth } from '../store/AuthContext'
+import { ActionButton } from './ActionButton'
 import { AppMark } from './AppMark'
 import { NotificationBell } from './NotificationBell'
 import { RoleSwitcher } from './RoleSwitcher'
+import { useToast } from './ToastNotification'
 
 export function Header({
   navOpen,
@@ -19,6 +22,16 @@ export function Header({
 }) {
   const { t } = useI18n()
   const { user, logout } = useAuth()
+  const { notify } = useToast()
+  // Busy until the server took the sign-out: the screen turns signed out only then (task #1387)
+  const [signOut, signingOut] = usePendingAction(async () => {
+    try {
+      await logout()
+    } catch {
+      // The server was not reached (still signed in)
+      notify('error', t('logout.failed'))
+    }
+  })
 
   return (
     <header className="header">
@@ -56,15 +69,14 @@ export function Header({
               </span>
               <span className="header-username">{user.username}</span>
             </Link>
-            <button
+            <ActionButton
               type="button"
               className="button-ghost"
-              onClick={() => {
-                void logout()
-              }}
+              pending={signingOut}
+              onClick={signOut}
             >
               {t('nav.logout')}
-            </button>
+            </ActionButton>
           </>
         )}
       </div>

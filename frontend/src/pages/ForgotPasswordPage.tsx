@@ -3,12 +3,14 @@ import { useParams } from 'react-router-dom'
 
 import { ActionButton } from '../components/ActionButton'
 import { AppMark } from '../components/AppMark'
+import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { useI18n } from '../i18n'
-import { api } from '../services/api'
+import { api, errorMessageKey } from '../services/api'
 
 export function ForgotPasswordPage() {
   const { t } = useI18n()
+  const { notify } = useToast()
   const [email, setEmail] = useState('')
   const [sent, setSent] = useState(false)
   // Look up within the same tenant as the entry point (ADR-0079 §4)
@@ -16,8 +18,13 @@ export function ForgotPasswordPage() {
 
   const [submit, submitting] = usePendingAction(async (e: SubmitEvent) => {
     e.preventDefault()
-    await api.post('/api/auth/forgot-password', { email, tenant: tenant ?? null })
-    setSent(true)
+    try {
+      await api.post('/api/auth/forgot-password', { email, tenant: tenant ?? null })
+      setSent(true)
+    } catch (error) {
+      // Stay on the form so the address can be sent again
+      notify('error', t(errorMessageKey(error)))
+    }
   })
 
   return (

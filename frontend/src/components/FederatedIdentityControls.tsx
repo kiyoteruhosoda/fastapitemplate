@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { usePendingAction } from '../hooks/usePendingAction'
+import { useReauthentication } from '../hooks/useReauthentication'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 import { formatWithLocalZone } from '../services/localTime'
@@ -38,6 +39,8 @@ export function FederatedIdentityControls() {
   const [link, setLink] = useState<FederatedLink | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [params, setParams] = useSearchParams()
+  // Linking and unlinking ask for a recent sign-in, like passkeys (ADR-0114 §2)
+  const reauthenticate = useReauthentication()
 
   const reload = useCallback(
     () =>
@@ -75,6 +78,7 @@ export function FederatedIdentityControls() {
       //   the page navigates to the IdP itself (so an expired session can be received as 401).
       window.location.assign(started.authorization_url)
     } catch (err) {
+      if (reauthenticate(err)) return
       setError(errorMessageKey(err))
     }
   })
@@ -86,6 +90,7 @@ export function FederatedIdentityControls() {
       await reload()
       notify('success', t('security.linkRemoved'))
     } catch (err) {
+      if (reauthenticate(err)) return
       setError(errorMessageKey(err))
     }
   })

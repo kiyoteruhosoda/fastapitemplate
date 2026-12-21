@@ -30,6 +30,7 @@ from presentation.fastapi.services.session_carry_over import FRESH_SIGN_IN, Sess
 from shared.infrastructure.models import User
 from shared.infrastructure.tenant_scope import tenant_admits
 from shared.kernel.settings.settings import settings
+from shared.kernel.timestamps import utcnow_aware
 
 
 def establish_session(
@@ -61,7 +62,7 @@ def establish_session(
         # accepts it either)
         clear_refresh_cookies(response)
         _set_csrf_cookie(response)
-        return SessionResponse(expires_in=settings.access_token_expires_seconds)
+        return SessionResponse(expires_in=_seconds_left(carry))
     session = object_session(user)
     if session is None:  # pragma: no cover - every caller passes a user loaded from the DB
         raise RuntimeError("the user must belong to a session")
@@ -106,6 +107,15 @@ def ensure_tenant_admits(user: User) -> None:
     session = object_session(user)
     if session is not None and not tenant_admits(session, user):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"error": TENANT_SUSPENDED})
+
+
+def _seconds_left(carry: SessionCarryOver) -> int:
+    """How long the access token just issued lasts: the usual lifetime, or what is left of the
+    login it continues (ADR-0114)."""
+    usual = settings.access_token_expires_seconds
+    if carry.not_after is None:
+        return usual
+    return max(0, min(usual, int((carry.not_after - utcnow_aware()).total_seconds())))
 
 
 def _set_csrf_cookie(response: Response) -> None:

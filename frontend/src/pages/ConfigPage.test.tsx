@@ -83,4 +83,26 @@ describe('ConfigPage', () => {
       expect(screen.getByDisplayValue('0')).toBeInTheDocument()
     })
   })
+
+  it('shows the reason when the settings cannot be loaded', async () => {
+    apiGet.mockRejectedValue(new Error('unreachable'))
+    renderPage()
+    expect(await screen.findByText('That value cannot be used.')).toBeInTheDocument()
+  })
+
+  it('shows the reason when the restart request fails and keeps the restart notice', async () => {
+    apiPut.mockResolvedValue({
+      status: 'ok',
+      restart_required: { scopes: ['app'], keys: ['REFRESH_TOKEN_EXPIRES_SECONDS'] },
+    })
+    apiPost.mockRejectedValue(new Error('refused'))
+    renderPage()
+    fireEvent.change(await screen.findByDisplayValue('1209600'), { target: { value: '600' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Restart now' }))
+
+    expect(await screen.findByText('That value cannot be used.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restart now' })).toBeEnabled()
+  })
 })

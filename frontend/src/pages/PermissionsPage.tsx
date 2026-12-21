@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { useReportError } from '../hooks/useReportError'
 import { useI18n } from '../i18n'
 import { api } from '../services/api'
 
@@ -11,10 +12,11 @@ interface Permission {
 export function PermissionsPage() {
   const { t } = useI18n()
   const [permissions, setPermissions] = useState<Permission[]>([])
+  const reportError = useReportError()
 
   useEffect(() => {
-    void api.get<Permission[]>('/api/admin/permissions').then(setPermissions)
-  }, [])
+    void api.get<Permission[]>('/api/admin/permissions').then(setPermissions).catch(reportError)
+  }, [reportError])
 
   return (
     <div className="card">

@@ -24,6 +24,9 @@ const LANDING = '/'
  */
 const MAX_LENGTH = 255
 
+// eslint-disable-next-line no-control-regex -- control characters are what is looked for
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/
+
 /**
  * Allow only absolute paths within this site. WARNING: same rule as the server; never loosen only
  * one side.
@@ -35,7 +38,9 @@ export function sanitizeRedirectTo(candidate: string | null | undefined): string
   if (candidate.startsWith('//')) return LANDING
   // Some browsers resolve `/\evil.example` as external.
   if (candidate.startsWith('/\\')) return LANDING
-  if (candidate.includes('\r') || candidate.includes('\n')) return LANDING
+  // Browsers drop tabs and line breaks from a URL before reading it: `/<tab>/evil.example` is
+  // `//evil.example` to them. No control character at all.
+  if (CONTROL_CHARACTER.test(candidate)) return LANDING
   if (candidate.length > MAX_LENGTH) return LANDING
   return candidate
 }

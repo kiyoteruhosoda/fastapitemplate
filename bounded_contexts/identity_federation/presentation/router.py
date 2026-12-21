@@ -93,6 +93,7 @@ from bounded_contexts.identity_federation.domain.exceptions import (
     SsoLinkSessionMismatchError,
     SsoLoginTransactionInvalidError,
     SsoNotConfiguredError,
+    SsoTicketNotFoundError,
 )
 from bounded_contexts.identity_federation.domain.value_objects.federated_login import (
     FederatedLogin,
@@ -106,7 +107,12 @@ from bounded_contexts.identity_federation.domain.value_objects.sso_callback impo
 from bounded_contexts.identity_federation.domain.value_objects.transaction_purpose import (
     TransactionPurpose,
 )
-from bounded_contexts.identity_federation.presentation import dependencies, renewal, transaction_cookie
+from bounded_contexts.identity_federation.presentation import (
+    dependencies,
+    handoff_cookie,
+    renewal,
+    transaction_cookie,
+)
 from bounded_contexts.identity_federation.presentation.schemas import (
     FederatedLinkResponse,
     SsoLinkStartResponse,
@@ -118,6 +124,8 @@ from presentation.fastapi.dependencies.auth import (
     ACCESS_TOKEN_COOKIE,
     get_current_user,
     get_current_user_or_none,
+    get_settled_principal,
+    require_recent_sign_in,
 )
 from presentation.fastapi.schemas.auth import StatusResponse
 from presentation.fastapi.services.session_carry_over import SessionCarryOver
@@ -395,7 +403,10 @@ def _complete_login(
     except IdentityFederationError as error:
         return _failed(tools.audit, error.code, screen)
     _record_success(tools.audit, handoff.account)
-    return _redirect(f"{HANDOFF_SCREEN}?ticket={quote(handoff.ticket)}")
+    response = _redirect(f"{HANDOFF_SCREEN}?ticket={quote(handoff.ticket)}")
+    # Only this browser may redeem the ticket (ADR-0114 §4)
+    handoff_cookie.issue(response, handoff.ticket, path=router.prefix)
+    return response
 
 
 def _complete_renewal(
@@ -502,7 +513,12 @@ def _complete_link(
     return _redirect(f"{SECURITY_SCREEN}?sso_link=linked")
 
 
-@router.post("/link/start", response_model=SsoLinkStartResponse)
+@router.post(
+    "/link/start",
+    response_model=SsoLinkStartResponse,
+    # A link is a new entrance: the same gates as adding a passkey (ADR-0114 §2)
+    dependencies=[Depends(get_settled_principal), Depends(require_recent_sign_in)],
+)
 def start_link(
     user: Annotated[User, Depends(get_current_user)],
     use_case: Annotated[StartSsoLink, Depends(dependencies.start_sso_link)],
@@ -539,7 +555,11 @@ def describe_link(
     )
 
 
-@router.delete("/link", response_model=StatusResponse)
+@router.delete(
+    "/link",
+    response_model=StatusResponse,
+    dependencies=[Depends(get_settled_principal), Depends(require_recent_sign_in)],
+)
 def remove_link(
     user: Annotated[User, Depends(get_current_user)],
     use_case: Annotated[UnlinkFederatedIdentity, Depends(dependencies.unlink_federated_identity)],
@@ -573,15 +593,26 @@ def _has_other_entrance(db: Session, user: User) -> bool:
     return CountLocalFactors(SqlLocalFactorDirectory(db)).for_user(user.id).passkeys > 0
 
 
+def _ticket_of_this_browser(body: SsoTicketRequest, request: Request) -> str:
+    """The presented ticket, once the browser has shown it is the one that received it
+    (ADR-0114 §4). Refused like an unknown ticket otherwise, **before** it is redeemed: a
+    stranger must not be able to use it up either."""
+    if not handoff_cookie.holds(request.cookies, body.ticket):
+        logger.warning("sso_ticket_from_another_browser")
+        raise SsoTicketNotFoundError
+    return body.ticket
+
+
 @router.post("/token", response_model=SsoSessionResponse)
 def exchange_ticket(
-    body: SsoTicketRequest,
+    ticket: Annotated[str, Depends(_ticket_of_this_browser)],
     response: Response,
     db: DbDep,
     use_case: Annotated[ExchangeSsoTicket, Depends(dependencies.exchange_sso_ticket)],
 ) -> SsoSessionResponse:
     """Exchange the redemption ticket for tokens (single use)."""
-    session = use_case.execute(ticket=body.ticket)
+    session = use_case.execute(ticket=ticket)
+    handoff_cookie.clear(response, ticket, path=router.prefix)
     user = db.get(User, session.user_id)
     if user is None or not user.is_active:
         raise HTTPException(

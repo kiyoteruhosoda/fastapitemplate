@@ -195,6 +195,10 @@ def update_user(
     if body.username is not None:
         user.username = body.username
     if body.is_active is not None:
+        if user.is_active and not body.is_active:
+            # Suspending ends the sign-ins too: they stop at their next refresh or reissue, and
+            # do not come back by themselves when the user is activated again (ADR-0076 §8)
+            user.end_sessions()
         user.is_active = body.is_active
     if new_roles is not None:
         user.roles = new_roles

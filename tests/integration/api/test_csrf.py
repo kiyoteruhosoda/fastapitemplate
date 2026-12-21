@@ -49,6 +49,25 @@ def test_the_entrances_are_exempt(client: TestClient, admin_headers: dict[str, s
     assert client.post("/api/auth/logout").status_code == 200
 
 
+def test_an_authorization_header_that_is_no_bearer_token_does_not_lift_it(client: TestClient) -> None:
+    """The token reader ignores such a header and falls back to the cookie, so the request is
+    still cookie-authenticated (ADR-0114 §5)."""
+    from shared.domain.auth import master_data
+
+    signed_in = client.post(
+        "/api/auth/login",
+        json={"email": master_data.DEFAULT_ADMIN_EMAIL, "password": master_data.DEFAULT_ADMIN_PASSWORD},
+    )
+    assert signed_in.status_code == 200
+
+    response = client.put(
+        "/api/auth/me",
+        headers={"Authorization": "Basic anything"},
+        json={"email": master_data.DEFAULT_ADMIN_EMAIL, "username": "renamed-without-the-token"},
+    )
+    assert response.status_code == 403
+
+
 def test_a_header_authenticated_caller_does_not_need_it(client: TestClient) -> None:
     """``Authorization`` is not sent automatically, so CSRF is not possible.
 

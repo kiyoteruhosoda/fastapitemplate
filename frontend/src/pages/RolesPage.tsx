@@ -5,6 +5,8 @@ import { FormDialog } from '../components/FormDialog'
 import { useToast } from '../components/ToastNotification'
 import { usePendingAction } from '../hooks/usePendingAction'
 import { usePendingRows } from '../hooks/usePendingRows'
+import { useReportError } from '../hooks/useReportError'
+import { useSessionDraft } from '../hooks/useSessionDraft'
 import { useI18n } from '../i18n'
 import { api, errorMessageKey } from '../services/api'
 
@@ -27,31 +29,32 @@ type RowAction = 'update' | 'removal'
 export function RolesPage() {
   const { t } = useI18n()
   const { notify } = useToast()
+  const reportError = useReportError()
   const [roles, setRoles] = useState<Role[]>([])
   const [permissions, setPermissions] = useState<Permission[]>([])
-  const [name, setName] = useState('')
-  const [adding, setAdding] = useState(false)
+  // The name being added; null while the dialog is closed. Kept across the sign-in round trip
+  // when the session expires (ADR-0104)
+  const [name, setName] = useSessionDraft<string>('roles')
   const { pendingActionOf, runForRow } = usePendingRows<RowAction>()
 
   const reload = () => api.get<Role[]>('/api/admin/roles').then(setRoles)
 
   useEffect(() => {
-    void reload()
+    void reload().catch(reportError)
     void api
       .get<Permission[]>('/api/admin/permissions')
       .then(setPermissions)
       .catch(() => {
         setPermissions([])
       })
-  }, [])
+  }, [reportError])
 
   const [create, creating] = usePendingAction(async (e: SubmitEvent) => {
     e.preventDefault()
-    if (!name.trim()) return
+    if (!name?.trim()) return
     try {
       await api.post('/api/admin/roles', { name, permissions: [] })
-      setName('')
-      setAdding(false)
+      setName(null)
       await reload()
     } catch (err) {
       notify('error', t(errorMessageKey(err)))
@@ -89,17 +92,17 @@ export function RolesPage() {
           type="button"
           className="button-primary"
           onClick={() => {
-            setAdding(true)
+            setName('')
           }}
         >
           {t('roles.add')}
         </button>
       </div>
-      {adding && (
+      {name !== null && (
         <FormDialog
           title={t('roles.add')}
           onClose={() => {
-            setAdding(false)
+            setName(null)
           }}
         >
           <form className="dialog-form" onSubmit={create}>
@@ -118,7 +121,7 @@ export function RolesPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setAdding(false)
+                  setName(null)
                 }}
               >
                 {t('common.cancel')}
