@@ -1,6 +1,6 @@
 # ===== frontend build stage =====
 # Node / node_modules are only needed for the build, so they are left out of the final image.
-FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend-builder
+FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS frontend-builder
 
 WORKDIR /app/frontend
 COPY frontend/package*.json ./
