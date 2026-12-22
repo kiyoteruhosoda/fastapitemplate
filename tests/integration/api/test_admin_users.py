@@ -127,7 +127,13 @@ def test_a_suspended_user_cannot_reissue_tokens(
     headers = sign_in(other_client, "leaver@example.com", "leaver-pass-1")
     assert other_client.post("/api/auth/switch-role", json={"role": None}, headers=headers).status_code == 200
 
-    suspended = client.put(f"/api/admin/users/{created.json()['id']}", headers=admin_headers, json={"is_active": False})
+    # The sign-in boundary is compared in whole seconds and answers "session_revoked" once a second has passed.
+    # Put it before the sign-in, so that the check of the suspended user itself has to refuse
+    earlier = utcnow() - timedelta(seconds=5)
+    with patch("shared.infrastructure.models.user.utcnow", return_value=earlier):
+        suspended = client.put(
+            f"/api/admin/users/{created.json()['id']}", headers=admin_headers, json={"is_active": False}
+        )
     assert suspended.status_code == 200
 
     # The first switch started a new session, with a new CSRF token
