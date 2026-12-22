@@ -32,7 +32,6 @@ dev = [
     "mypy>=1.14",
     "pytest>=9.0.3",
     "ruff>=0.11.0",
-    "types-qrcode>=8.2.0.20260518",
 ]
 
 [tool.pytest.ini_options]
@@ -59,6 +58,9 @@ files = [
     "shared",
     "tests",
 ]
+
+# Our own types for libraries that ship none (ADR-0115)
+mypy_path = "$MYPY_CONFIG_FILE_DIR/stubs"
 
 strict = true
 
