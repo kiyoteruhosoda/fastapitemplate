@@ -49,3 +49,4 @@
 | [ADR-0112](ADR-0112-purge-expired-rows-outside-the-request.md) | 期限切れの行の掃除 | 使い捨ての行の表（DPoP の証明の `jti`・WebAuthn の challenge・SSO のログインの札・セッションの取り消し・リフレッシュのセッションの 5 つ）の掃除は `purge_expired` だけを通す。MariaDB では別の接続の短い取引で消し、失敗（MariaDB 11.6 からの 1020 など）は飛ばして要求を続ける。SQLite は取引の中のまま |
 | [ADR-0113](ADR-0113-read-committed.md) | MariaDB の取引の分離レベル | MariaDB / MySQL のエンジンは READ COMMITTED で作る（`engine_options`）。REPEATABLE READ だと先に読んだ行を後から書く要求が 11.6 から 1020 で 500、10.11 では古い版と照らして通る |
 | [ADR-0114](ADR-0114-sso-sign-in-gaps.md) | SSO のサインインの抜け | ロールの切り替えで SSO のログインを延ばさない・IdP の紐づけと解除に直近のサインインの関門・`sid` だけのログアウト通知で止める・引換券を戻ってきたブラウザーに結ぶ（券の要約の Cookie）・CSRF を飛ばすのは Bearer だけ |
+| [ADR-0115](ADR-0115-own-qrcode-stubs.md) | qrcode の型は自前の stub | `types-qrcode` を入れず、使う分だけの型を `stubs/qrcode/` に置く（使っていない Pillow を連れてこないため） |
