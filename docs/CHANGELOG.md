@@ -1,3 +1,8 @@
+## 2026-12-22（使っていない Pillow を依存から外した。ADR-0115）
+
+- Pillow は `types-qrcode` が連れてきていただけなので、`types-qrcode` をやめ、使う分だけの型を `stubs/qrcode/` に置いた。
+  Pillow 13.0.0 の CVE-2026-137940（直した版は未公開）で依存の検査が落ちるのを防ぐ。
+
 ## 2026-12-21（kyon/lockbox の見直しで見つかった雛形由来の抜けを塞いだ。ADR-0113・ADR-0114・task #1387）
 
 - MariaDB の取引を READ COMMITTED にした（ADR-0113）。REPEATABLE READ では、先に読んだ行を同時に来た別の要求が書き換えると、MariaDB 11.6 から（13 系を含む）後の要求の書き込みがエラー 1020 で 500 になり、10.11 では古い版と照らして通っていた（複数タブのリフレッシュが重なったとき負けた側が 500 になる、など）。派生アプリは `shared/kernel/database/db.py` の `engine_options` と `tests/unit/test_engine_options.py` を取り込む。
