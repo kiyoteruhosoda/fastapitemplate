@@ -135,7 +135,8 @@ describe('SecurityPage', () => {
         new_password: 'new-secret',
       })
     })
-    expect(screen.getByText('Saved.')).toBeInTheDocument()
+    // The toast appears only after the response settles, so wait for it
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
   })
 
   it('setting up two-factor shows the QR and the confirmation code input', async () => {
